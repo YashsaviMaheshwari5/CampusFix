@@ -1,3 +1,6 @@
+// React functional component: app ka main UI aur page switching yahin coordinate hota hai.
+// useState = changing UI data; props/callbacks = parent-child communication; useEffect = side effects/API calls.
+// JSX = JavaScript ke andar markup-like UI; SPA me activePage badalne par screen reload ke bina update hoti hai.
 import { useEffect, useState } from "react";
 import "./App.css";
 import Sidebar from "./components/Sidebar";
