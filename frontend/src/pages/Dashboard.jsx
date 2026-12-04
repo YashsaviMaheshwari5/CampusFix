@@ -1,6 +1,6 @@
 // React functional component: props parent se complaints/user laate hain; useState local filters/statistics rakhta hai.
 // useEffect API request chalata hai; Promise then/catch/finally success, failure, loading sambhalte hain.
-// localStorage se browser me pehle save kiya hua userName read hota hai.
+// The authenticated user returned by the backend supplies the greeting name.
 import { useEffect, useState } from "react";
 import { complaintService } from "../services/complaintService";
 
@@ -22,7 +22,7 @@ function Dashboard({ complaints, onSelectComplaint, user }) {
   }, []);
 
   // Logged-in user's name
- const userName = user?.name || "CampusFix User";
+  const userName = localStorage.getItem("userName") || "Student";
 
 
   // Search complaints
@@ -80,9 +80,6 @@ function Dashboard({ complaints, onSelectComplaint, user }) {
       ["Submitted", "Pending"].includes(complaint.status)
   ).length;
   const rejectedComplaints = serverStats?.rejected ?? complaints.filter((complaint) => complaint.status === "Rejected").length;
-  const initials = (user?.name || "Student").split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-
-
   return (
     <div className="dashboard">
 
