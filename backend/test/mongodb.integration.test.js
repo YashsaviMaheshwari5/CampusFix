@@ -168,9 +168,9 @@ test('MongoDB-backed CampusFix controller workflows', { skip: !testMongoUri && '
     const owner = await authenticate(firstAgent.cookie);
     await updatePreferences({ ...owner, body: { notifications: true } }, makeResponse());
 
-    await complaintController.update({ ...staff, params: { id: complaintId }, body: { status: 'Acknowledged', note: 'Reviewed by facilities.' } }, makeResponse());
-    await complaintController.update({ ...staff, params: { id: complaintId }, body: { status: 'In Progress', note: 'Repair scheduled.' } }, makeResponse());
-    await assert.rejects(complaintController.update({ ...staff, params: { id: complaintId }, body: { status: 'Submitted' } }, makeResponse()), (error) => error.statusCode === 400);
+    await complaintController.updateStatus({ ...staff, params: { id: complaintId }, body: { status: 'Acknowledged', note: 'Reviewed by facilities.' } }, makeResponse());
+    await complaintController.updateStatus({ ...staff, params: { id: complaintId }, body: { status: 'In Progress', note: 'Repair scheduled.' } }, makeResponse());
+    await assert.rejects(complaintController.updateStatus({ ...staff, params: { id: complaintId }, body: { status: 'Submitted' } }, makeResponse()), (error) => error.statusCode === 400);
     const details = await invoke(complaintController.getOne, { ...owner, params: { id: complaintId } });
     assert.deepEqual(details.body.data.complaint.statusHistory.map((entry) => entry.status), ['Submitted', 'Acknowledged', 'In Progress']);
     const notificationList = await invoke(otherController.notifications, owner);

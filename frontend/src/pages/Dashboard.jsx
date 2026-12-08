@@ -21,8 +21,11 @@ function Dashboard({ complaints, onSelectComplaint, user }) {
     return () => controller.abort();
   }, []);
 
-  // Logged-in user's name
-  const userName = localStorage.getItem("userName") || "Student";
+  const displayName = typeof user?.name === "string" ? user.name.trim() : "";
+  const userName = displayName || "CampusFix user";
+  const initials = displayName
+    ? displayName.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase()
+    : "U";
 
 
   // Search complaints
@@ -124,7 +127,7 @@ function Dashboard({ complaints, onSelectComplaint, user }) {
 
             {/* Dynamic User Name */}
             <strong>
-              Yashsavi M.
+              {userName}
             </strong>
 
             <span>

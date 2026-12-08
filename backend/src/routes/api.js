@@ -8,15 +8,11 @@ import * as complaints from '../controllers/complaintController.js';
 import { stats, notifications, readNotification, readAllNotifications, createFeedback, feedbackList } from '../controllers/otherController.js';
 import { requireAuth, allowRoles } from '../middleware/auth.js';
 import { complaintImages } from '../middleware/upload.js';
-import { AppError } from '../utils/AppError.js';
+import { validateStatusUpdateBody } from '../utils/complaintRequestRules.js';
 
 const router = Router();
 const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
-const statusUpdateBody = (req, _res, next) => {
-  const keys = Object.keys(req.body || {});
-  if (typeof req.body?.status !== 'string' || keys.some((key) => !['status', 'note'].includes(key))) return next(new AppError('Provide only a status and optional note.', 400, 'VALIDATION_ERROR'));
-  next();
-};
+const statusUpdateBody = (req, _res, next) => { try { validateStatusUpdateBody(req.body); next(); } catch (error) { next(error); } };
 router.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' } }));
 router.post('/auth/register', asyncRoute(register));
 router.post('/auth/login', asyncRoute(login));
@@ -26,7 +22,7 @@ router.post('/auth/logout', requireAuth, asyncRoute(logout));
 router.get('/complaints', requireAuth, asyncRoute(complaints.list));
 router.get('/complaints/:id/attachments/:filename', requireAuth, asyncRoute(complaints.getAttachment));
 router.get('/complaints/:id', requireAuth, asyncRoute(complaints.getOne));
-router.post('/complaints', requireAuth, complaintImages, asyncRoute(complaints.create));
+router.post('/complaints', requireAuth, allowRoles('student'), complaintImages, asyncRoute(complaints.create));
 router.patch('/complaints/:id', requireAuth, asyncRoute(complaints.update));
 router.delete('/complaints/:id', requireAuth, asyncRoute(complaints.remove));
 router.get('/dashboard/stats', requireAuth, asyncRoute(stats));
@@ -35,5 +31,5 @@ router.patch('/notifications/:id/read', requireAuth, asyncRoute(readNotification
 router.patch('/notifications/read-all', requireAuth, asyncRoute(readAllNotifications));
 router.get('/feedback', requireAuth, asyncRoute(feedbackList));
 router.post('/feedback', requireAuth, asyncRoute(createFeedback));
-router.patch('/staff/complaints/:id/status', requireAuth, allowRoles('staff', 'admin'), statusUpdateBody, asyncRoute(complaints.update));
+router.patch('/staff/complaints/:id/status', requireAuth, allowRoles('staff', 'admin'), statusUpdateBody, asyncRoute(complaints.updateStatus));
 export default router;

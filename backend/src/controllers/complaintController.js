@@ -7,7 +7,8 @@ import path from 'node:path';
 import { unlink } from 'node:fs/promises';
 import { AppError } from '../utils/AppError.js';
 import { publishAppEvent } from '../services/notificationService.js';
-import { isComplaintStatus, canTransitionComplaintStatus, canViewComplaint, canEditComplaint, canDeleteComplaint, complaintStatuses } from '../utils/complaintRules.js';
+import { isComplaintStatus, canTransitionComplaintStatus, canCreateComplaint, canUpdateComplaintStatus, canViewComplaint, canEditComplaint, canDeleteComplaint, complaintStatuses } from '../utils/complaintRules.js';
+import { validateComplaintFields, validateStatusUpdateBody } from '../utils/complaintRequestRules.js';
 import { uploadDirectory } from '../utils/uploadDirectory.js';
 
 const plain = (doc) => doc.toObject({ versionKey: false });
@@ -44,14 +45,17 @@ export async function getAttachment(req, res, next) {
   });
 }
 export async function create(req, res) {
-  const { title, description, category, location, priority } = req.body || {};
-  if ([title, description, category, location, priority].some((value) => typeof value !== 'string' || !value.trim())) {
+  if (!canCreateComplaint(req.user?.role)) throw new AppError('Only students can create complaints.', 403, 'FORBIDDEN');
+  let fields;
+  try {
+    fields = validateComplaintFields(req.body);
+  } catch (error) {
     await cleanupUploadedFiles(req.files);
-    throw new AppError('Complete all required complaint fields.', 400, 'VALIDATION_ERROR');
+    throw error;
   }
   let complaint;
   try {
-    complaint = await Complaint.create({ title, description, category, location, priority, submittedBy: req.user._id, attachments: (req.files || []).map((file) => ({ filename: file.filename, originalName: file.originalname, mimeType: file.mimetype, size: file.size })), statusHistory: [{ status: 'Submitted', changedBy: req.user._id, note: 'Complaint submitted.' }] });
+    complaint = await Complaint.create({ ...fields, submittedBy: req.user._id, attachments: (req.files || []).map((file) => ({ filename: file.filename, originalName: file.originalname, mimeType: file.mimetype, size: file.size })), statusHistory: [{ status: 'Submitted', changedBy: req.user._id, note: 'Complaint submitted.' }] });
   } catch (error) { await cleanupUploadedFiles(req.files); throw error; }
   await publishAppEvent('complaint:created', { complaint: plain(complaint) });
   res.status(201).json({ success: true, data: { complaint: plain(complaint) } });
@@ -59,17 +63,27 @@ export async function create(req, res) {
 export async function update(req, res) {
   const complaint = await Complaint.findById(req.params.id);
   if (!complaint) throw new AppError('Complaint was not found.', 404, 'NOT_FOUND');
-  const privileged = ['staff', 'admin'].includes(req.user.role);
-  let statusChanged = false;
   if (!canViewComplaint(req.user.role, req.user._id, complaint.submittedBy)) throw new AppError('You do not have access to this complaint.', 403, 'FORBIDDEN');
-  const { status, note, title, description, category, location, priority } = req.body || {};
-  if (privileged && status !== undefined) {
-    if (!isComplaintStatus(status)) throw new AppError('Choose a valid status.', 400, 'VALIDATION_ERROR');
-    if (!canTransitionComplaintStatus(complaint.status, status)) throw new AppError(`A complaint cannot move from ${complaint.status} to ${status}.`, 400, 'INVALID_STATUS_TRANSITION');
-    if (status !== complaint.status) { complaint.status = status; complaint.statusHistory.push({ status, changedBy: req.user._id, note: typeof note === 'string' ? note.slice(0, 500) : '' }); statusChanged = true; }
-  } else if (status !== undefined) throw new AppError('Only staff can change complaint status.', 403, 'FORBIDDEN');
   if (!canEditComplaint(req.user.role, req.user._id, complaint.submittedBy, complaint.status)) throw new AppError('This complaint can no longer be edited.', 403, 'FORBIDDEN');
-  for (const [key, value] of Object.entries({ title, description, category, location, priority })) if (value !== undefined) complaint[key] = value;
+  const fields = validateComplaintFields(req.body, { partial: true });
+  for (const [key, value] of Object.entries(fields)) complaint[key] = value;
+  await complaint.save();
+  res.json({ success: true, data: { complaint: plain(complaint) } });
+}
+
+export async function updateStatus(req, res) {
+  if (!canUpdateComplaintStatus(req.user?.role)) throw new AppError('Only staff or administrators can update complaint status.', 403, 'FORBIDDEN');
+  const { status, note } = validateStatusUpdateBody(req.body);
+  const complaint = await Complaint.findById(req.params.id);
+  if (!complaint) throw new AppError('Complaint was not found.', 404, 'NOT_FOUND');
+  if (!canViewComplaint(req.user.role, req.user._id, complaint.submittedBy)) throw new AppError('You do not have access to this complaint.', 403, 'FORBIDDEN');
+  if (!isComplaintStatus(status)) throw new AppError('Choose a valid status.', 400, 'VALIDATION_ERROR');
+  if (!canTransitionComplaintStatus(complaint.status, status)) throw new AppError(`A complaint cannot move from ${complaint.status} to ${status}.`, 400, 'INVALID_STATUS_TRANSITION');
+  const statusChanged = status !== complaint.status;
+  if (statusChanged) {
+    complaint.status = status;
+    complaint.statusHistory.push({ status, changedBy: req.user._id, note });
+  }
   await complaint.save();
   if (statusChanged) await publishAppEvent('complaint:statusChanged', { complaint: plain(complaint), status });
   res.json({ success: true, data: { complaint: plain(complaint) } });

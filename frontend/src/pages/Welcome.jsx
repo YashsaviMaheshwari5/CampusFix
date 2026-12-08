@@ -1,5 +1,4 @@
 
-import React from "react";
 import universityLogo from "../assets/university-logo.png";
 import "./Welcome.css";
 
