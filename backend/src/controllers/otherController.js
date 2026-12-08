@@ -3,8 +3,13 @@ import Notification from '../models/Notification.js';
 import Feedback from '../models/Feedback.js';
 import { AppError } from '../utils/AppError.js';
 import { isValidFeedback } from '../utils/feedbackRules.js';
+import { buildStaffComplaintScope } from '../services/staffComplaintAccess.js';
 export async function stats(req, res) {
-  const match = req.user.role === 'student' ? { submittedBy: req.user._id } : {};
+  const match = req.user.role === 'student'
+    ? { submittedBy: req.user._id }
+    : req.user.role === 'staff'
+      ? await buildStaffComplaintScope(req.user._id)
+      : {};
   const rows = await Complaint.aggregate([{ $match: match }, { $group: { _id: '$status', count: { $sum: 1 } } }]);
   const totals = Object.fromEntries(rows.map((row) => [row._id, row.count]));
   res.json({ success: true, data: { total: rows.reduce((sum, row) => sum + row.count, 0), submitted: totals.Submitted || 0, acknowledged: totals.Acknowledged || 0, inProgress: totals['In Progress'] || 0, resolved: totals.Resolved || 0, rejected: totals.Rejected || 0 } });

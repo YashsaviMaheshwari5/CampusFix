@@ -18,6 +18,8 @@ function Login({
   const [loading, setLoading] = useState(false);
 
   const isStaffLogin = selectedRole === "staff";
+  const isAdminLogin = selectedRole === "admin";
+  const isPrivilegedLogin = isStaffLogin || isAdminLogin;
 
   const handleLogin = async (event) => {
     event.preventDefault();
@@ -29,8 +31,8 @@ function Login({
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
 
-    if (registering && isStaffLogin) {
-      setError("Staff registration is not publicly available.");
+    if (registering && isPrivilegedLogin) {
+      setError("Only students can register publicly.");
       return;
     }
 
@@ -79,8 +81,9 @@ function Login({
         result?.user?.role || ""
       ).toLowerCase();
 
-      const validRole =
-        isStaffLogin
+      const validRole = isAdminLogin
+        ? actualRole === "admin"
+        : isStaffLogin
           ? ["staff", "admin"].includes(actualRole)
           : actualRole === "student";
 
@@ -92,11 +95,11 @@ function Login({
           // Do not grant frontend access if logout request fails.
         }
 
-        setError(
-          isStaffLogin
+        setError(isAdminLogin
+          ? "Unauthorized access! This account is not registered as an administrator."
+          : isStaffLogin
             ? "Unauthorized access! This account is not registered as Staff."
-            : "Unauthorized access! This account is not registered as a Student."
-        );
+            : "Unauthorized access! This account is not registered as a Student.");
 
         return;
       }
@@ -194,23 +197,25 @@ function Login({
           <div className="login-header">
 
             <span>
-              {isStaffLogin
-                ? "STAFF PORTAL"
-                : "STUDENT PORTAL"}
+              {isAdminLogin ? "ADMIN PORTAL" : isStaffLogin ? "STAFF PORTAL" : "STUDENT PORTAL"}
             </span>
 
             <h2>
               {registering
                 ? "Create your account"
-                : isStaffLogin
-                  ? "Staff Login"
-                  : "Student Login"}
+                : isAdminLogin
+                  ? "Admin Login"
+                  : isStaffLogin
+                    ? "Staff Login"
+                    : "Student Login"}
             </h2>
 
             <p>
-              {isStaffLogin
-                ? "Sign in with your authorized staff account."
-                : "Enter your details to continue to CampusFix."}
+              {isAdminLogin
+                ? "Sign in with your administrator account."
+                : isStaffLogin
+                  ? "Sign in with your authorized staff account."
+                  : "Enter your details to continue to CampusFix."}
             </p>
 
           </div>
@@ -327,7 +332,7 @@ function Login({
           </form>
 
           {/* Only students can register publicly. */}
-          {!isStaffLogin && (
+          {!isPrivilegedLogin && (
             <button
               type="button"
               className="forgot-password"
@@ -344,15 +349,15 @@ function Login({
 
           <div className="demo-login">
             <strong>
-              {isStaffLogin
-                ? "🛠️ Authorized Staff Access"
-                : "🎓 Student Account"}
+              {isAdminLogin ? "🛡️ Administrator Access" : isStaffLogin ? "🛠️ Authorized Staff Access" : "🎓 Student Account"}
             </strong>
 
             <p>
-              {isStaffLogin
-                ? "Only existing staff and administrator accounts can access this portal."
-                : "Sign in or create your student account to continue."}
+              {isAdminLogin
+                ? "Only existing administrator accounts can access admin tools."
+                : isStaffLogin
+                  ? "Only existing staff and administrator accounts can access this portal."
+                  : "Sign in or create your student account to continue."}
             </p>
           </div>
 

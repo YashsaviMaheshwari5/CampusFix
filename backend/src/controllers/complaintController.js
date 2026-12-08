@@ -10,17 +10,39 @@ import { publishAppEvent } from '../services/notificationService.js';
 import { isComplaintStatus, canTransitionComplaintStatus, canCreateComplaint, canUpdateComplaintStatus, canViewComplaint, canEditComplaint, canDeleteComplaint, complaintStatuses } from '../utils/complaintRules.js';
 import { validateComplaintFields, validateStatusUpdateBody } from '../utils/complaintRequestRules.js';
 import { uploadDirectory } from '../utils/uploadDirectory.js';
+import { buildStaffComplaintScope, canStaffAccessComplaintCategory } from '../services/staffComplaintAccess.js';
 
 const plain = (doc) => doc.toObject({ versionKey: false });
 async function cleanupUploadedFiles(files = []) { await Promise.allSettled(files.map((file) => unlink(file.path))); }
+
+async function assertComplaintAccess(req, complaint) {
+  if (req.user.role === 'staff') {
+    if (!await canStaffAccessComplaintCategory(req.user._id, complaint.category)) {
+      throw new AppError('Complaint was not found.', 404, 'NOT_FOUND');
+    }
+    return;
+  }
+  if (!canViewComplaint(req.user.role, req.user._id, complaint.submittedBy?._id || complaint.submittedBy)) {
+    throw new AppError('You do not have access to this complaint.', 403, 'FORBIDDEN');
+  }
+}
+
 export async function list(req, res) {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
   const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
-  const filter = req.user.role === 'student' ? { submittedBy: req.user._id } : {};
+  const staffScope = req.user.role === 'staff' ? await buildStaffComplaintScope(req.user._id) : null;
+  const filter = req.user.role === 'student'
+    ? { submittedBy: req.user._id }
+    : staffScope || {};
   const queryEnums = { status: complaintStatuses, category: ['Maintenance', 'Cleanliness', 'Electricity', 'Internet', 'Water', 'Other'], priority: ['Low', 'Medium', 'High'] };
   for (const [key, values] of Object.entries(queryEnums)) if (req.query[key]) {
-    if (!values.includes(String(req.query[key]))) throw new AppError(`Choose a valid ${key} filter.`, 400, 'VALIDATION_ERROR');
-    filter[key] = req.query[key];
+    const value = String(req.query[key]);
+    if (!values.includes(value)) throw new AppError(`Choose a valid ${key} filter.`, 400, 'VALIDATION_ERROR');
+    if (key === 'category' && staffScope) {
+      filter.category = staffScope.category.$in.includes(value) ? value : { $in: [] };
+    } else {
+      filter[key] = value;
+    }
   }
   if (req.query.search) filter.$text = { $search: String(req.query.search).slice(0, 100) };
   const sort = req.query.sort === 'priority' ? { priorityOrder: 1, createdAt: -1 } : { createdAt: -1 };
@@ -30,13 +52,13 @@ export async function list(req, res) {
 export async function getOne(req, res) {
   const item = await Complaint.findById(req.params.id).populate('submittedBy', 'name email').populate('statusHistory.changedBy', 'name role');
   if (!item) throw new AppError('Complaint was not found.', 404, 'NOT_FOUND');
-  if (!canViewComplaint(req.user.role, req.user._id, item.submittedBy._id)) throw new AppError('You do not have access to this complaint.', 403, 'FORBIDDEN');
+  await assertComplaintAccess(req, item);
   res.json({ success: true, data: { complaint: plain(item) } });
 }
 export async function getAttachment(req, res, next) {
-  const complaint = await Complaint.findById(req.params.id).select('submittedBy attachments');
+  const complaint = await Complaint.findById(req.params.id).select('submittedBy attachments category');
   if (!complaint) throw new AppError('Complaint was not found.', 404, 'NOT_FOUND');
-  if (!canViewComplaint(req.user.role, req.user._id, complaint.submittedBy)) throw new AppError('You do not have access to this attachment.', 403, 'FORBIDDEN');
+  await assertComplaintAccess(req, complaint);
   const attachment = complaint.attachments.find((item) => item.filename === req.params.filename);
   if (!attachment || path.basename(attachment.filename) !== attachment.filename) throw new AppError('Attachment was not found.', 404, 'NOT_FOUND');
   res.type(attachment.mimeType);
@@ -76,7 +98,7 @@ export async function updateStatus(req, res) {
   const { status, note } = validateStatusUpdateBody(req.body);
   const complaint = await Complaint.findById(req.params.id);
   if (!complaint) throw new AppError('Complaint was not found.', 404, 'NOT_FOUND');
-  if (!canViewComplaint(req.user.role, req.user._id, complaint.submittedBy)) throw new AppError('You do not have access to this complaint.', 403, 'FORBIDDEN');
+  await assertComplaintAccess(req, complaint);
   if (!isComplaintStatus(status)) throw new AppError('Choose a valid status.', 400, 'VALIDATION_ERROR');
   if (!canTransitionComplaintStatus(complaint.status, status)) throw new AppError(`A complaint cannot move from ${complaint.status} to ${status}.`, 400, 'INVALID_STATUS_TRANSITION');
   const statusChanged = status !== complaint.status;

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { complaintService } from "../services/complaintService";
 
-function Dashboard({ complaints, onSelectComplaint, user }) {
+function Dashboard({ complaints, onSelectComplaint, user, onNavigate }) {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -139,6 +139,11 @@ function Dashboard({ complaints, onSelectComplaint, user }) {
         </div>
 
       </div>
+
+      {user?.role === 'admin' && <section className="admin-dashboard-section">
+        <div><span className="dashboard-label">ADMINISTRATION</span><h2>Manage Staff</h2><p>Create staff accounts, assign department memberships, and manage staff access.</p></div>
+        <button type="button" className="submit-btn" onClick={() => onNavigate?.('admin-staff')}>Open staff management</button>
+      </section>}
 
 
       {/* ==================================

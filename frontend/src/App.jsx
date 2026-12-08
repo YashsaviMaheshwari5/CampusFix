@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
 import Sidebar from "./components/Sidebar";
@@ -12,23 +12,53 @@ import Notifications from "./pages/Notifications";
 import KnowledgeBase from "./pages/KnowledgeBase";
 import Feedback from "./pages/Feedback";
 import Settings from "./pages/Settings";
+import AdminDepartments from "./pages/AdminDepartments";
+import AdminStaff from "./pages/AdminStaff";
 
 import { authService } from "./services/authService";
 import { complaintService } from "./services/complaintService";
 import { canManageComplaints } from "./utils/complaintStatus.js";
 
+function isAdminUrl(path) {
+  return typeof path === "string" && (path === "/admin" || path.startsWith("/admin/"));
+}
+
+function adminPageForPath(path) {
+  if (path === "/admin/staff") return "admin-staff";
+  if (path === "/admin/departments") return "admin-departments";
+  return "dashboard";
+}
+
+function adminPathForPage(page) {
+  if (page === "admin-staff") return "/admin/staff";
+  if (page === "admin-departments") return "/admin/departments";
+  return "/admin";
+}
+
+function safeAdminReturnPath(path) {
+  return ["/admin", "/admin/staff", "/admin/departments"].includes(path) ? path : "/admin";
+}
+
 function App() {
+  const initialPath = window.location.pathname;
+  const initialPathRef = useRef(initialPath);
+  const initialAdminUrl = isAdminUrl(initialPath);
   const [user, setUser] = useState(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(true);
 
-  const [selectedRole, setSelectedRole] = useState(null);
-  const [showLogin, setShowLogin] = useState(false);
+  const [selectedRole, setSelectedRole] = useState(() => initialAdminUrl ? "admin" : null);
+  const [showLogin, setShowLogin] = useState(() => initialPath === "/admin/login");
+  const [adminReturnPath, setAdminReturnPath] = useState(() => {
+    const requestedPath = new URLSearchParams(window.location.search).get("next");
+    return safeAdminReturnPath(requestedPath || initialPath);
+  });
+  const initialAdminReturnPath = useRef(adminReturnPath);
 
   const [error, setError] = useState("");
   const [complaints, setComplaints] = useState([]);
-  const [activePage, setActivePage] = useState("dashboard");
+  const [activePage, setActivePage] = useState(() => adminPageForPath(initialPath));
   const [selectedComplaint, setSelectedComplaint] = useState(null);
 
   const [darkMode, setDarkMode] = useState(() => {
@@ -44,6 +74,7 @@ function App() {
   // Restore the actual authenticated user from backend.
   useEffect(() => {
     const controller = new AbortController();
+    const path = initialPathRef.current;
 
     authService.me(controller.signal)
       .then(({ user: currentUser }) => {
@@ -53,9 +84,32 @@ function App() {
 
         setUser(currentUser);
         setIsLoggedIn(true);
+        if (isAdminUrl(path)) {
+          if (currentUser.role !== "admin") {
+            window.history.replaceState({}, "", "/");
+            setActivePage("dashboard");
+            setError("Admin access is restricted to administrator accounts.");
+          } else {
+            const targetPath = safeAdminReturnPath(path === "/admin/login" ? initialAdminReturnPath.current : path);
+            window.history.replaceState({}, "", targetPath);
+            setActivePage(adminPageForPath(targetPath));
+          }
+        } else if (currentUser.role === "admin" && path === "/") {
+          window.history.replaceState({}, "", "/admin");
+          setActivePage("dashboard");
+        }
       })
       .catch((err) => {
-        if (err.name !== "AbortError" && err.status !== 401) {
+        if (err.name !== "AbortError" && isAdminUrl(path)) {
+          const returnPath = safeAdminReturnPath(path === "/admin/login" ? initialAdminReturnPath.current : path);
+          setSelectedRole("admin");
+          setShowLogin(true);
+          setAdminReturnPath(returnPath);
+          setError(err.status === 401 ? "" : err.message);
+          if (path !== "/admin/login") {
+            window.history.replaceState({}, "", `/admin/login?next=${encodeURIComponent(returnPath)}`);
+          }
+        } else if (err.name !== "AbortError" && err.status !== 401) {
           setError(err.message);
         }
       })
@@ -67,6 +121,43 @@ function App() {
 
     return () => controller.abort();
   }, []);
+
+  // Keep direct admin URLs and browser back/forward navigation behind the authenticated role check.
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname;
+      if (isAdminUrl(path)) {
+        if (isLoggedIn && user?.role === "admin") {
+          const targetPath = safeAdminReturnPath(path);
+          if (path !== targetPath) window.history.replaceState({}, "", targetPath);
+          setActivePage(adminPageForPath(targetPath));
+          return;
+        }
+        if (isLoggedIn) {
+          window.history.replaceState({}, "", "/");
+          setActivePage("dashboard");
+          setError("Admin access is restricted to administrator accounts.");
+          return;
+        }
+        const returnPath = safeAdminReturnPath(path === "/admin/login"
+          ? new URLSearchParams(window.location.search).get("next")
+          : path);
+        setSelectedRole("admin");
+        setShowLogin(true);
+        setAdminReturnPath(returnPath);
+        if (path !== "/admin/login") window.history.replaceState({}, "", `/admin/login?next=${encodeURIComponent(returnPath)}`);
+        return;
+      }
+      if (!isLoggedIn) {
+        setSelectedRole(null);
+        setShowLogin(false);
+      } else {
+        setActivePage("dashboard");
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [isLoggedIn, user]);
 
   // Load complaints after successful authentication.
   useEffect(() => {
@@ -129,6 +220,14 @@ function App() {
     setSelectedRole(null);
     setShowLogin(false);
     setError("");
+    if (nextUser?.role === "admin") {
+      const targetPath = safeAdminReturnPath(adminReturnPath);
+      window.history.replaceState({}, "", targetPath);
+      setActivePage(adminPageForPath(targetPath));
+    } else {
+      window.history.replaceState({}, "", "/");
+    }
+    setAdminReturnPath("/admin");
   };
 
   // Return to the common welcome screen.
@@ -136,6 +235,20 @@ function App() {
     setSelectedRole(null);
     setShowLogin(false);
     setError("");
+    setAdminReturnPath("/admin");
+    window.history.replaceState({}, "", "/");
+  };
+
+  const handleSelectRole = (role) => {
+    setSelectedRole(role);
+    setShowLogin(true);
+    setError("");
+    if (role === "admin") {
+      setAdminReturnPath("/admin");
+      window.history.pushState({}, "", "/admin/login");
+    } else {
+      window.history.pushState({}, "", "/");
+    }
   };
 
   // Logout.
@@ -153,6 +266,8 @@ function App() {
       setSelectedRole(null);
       setShowLogin(false);
       setDataLoading(true);
+      setAdminReturnPath("/admin");
+      window.history.replaceState({}, "", "/");
     }
   };
 
@@ -183,11 +298,7 @@ function App() {
   if (!isLoggedIn && !showLogin) {
     return (
       <Welcome
-        onSelectRole={(role) => {
-          setSelectedRole(role);
-          setShowLogin(true);
-          setError("");
-        }}
+        onSelectRole={handleSelectRole}
       />
     );
   }
@@ -217,6 +328,7 @@ function App() {
       <Dashboard
         {...commonProps}
         user={user}
+        onNavigate={setActivePage}
       />
     ),
 
@@ -267,6 +379,11 @@ function App() {
     );
   }
 
+  if (user?.role === "admin") {
+    pages["admin-staff"] = <AdminStaff />;
+    pages["admin-departments"] = <AdminDepartments />;
+  }
+
   // Prevent rendering pages not available to this role.
   const currentPage = pages[activePage]
     ? pages[activePage]
@@ -281,6 +398,7 @@ function App() {
           if (pages[page]) {
             setActivePage(page);
             setSelectedComplaint(null);
+            if (user?.role === "admin") window.history.pushState({}, "", adminPathForPage(page));
           }
         }}
         onLogout={handleLogout}

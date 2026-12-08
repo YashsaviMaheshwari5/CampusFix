@@ -19,9 +19,10 @@ export async function requireAuth(req, _res, next) {
 
   try {
     const [user, session] = await Promise.all([
-      User.findById(payload.sub).select('name email role preferences'),
+      User.findById(payload.sub).select('name email role preferences active'),
       Session.findOne({ tokenIdHash: hashSessionId(payload.jti), user: payload.sub, revokedAt: null, expiresAt: { $gt: new Date() } }),
     ]);
+    if (user?.active === false) return next(new AppError('This account has been deactivated.', 403, 'ACCOUNT_INACTIVE'));
     if (!user || !session) return next(new AppError('Your session has expired or has been revoked. Please sign in again.', 401, 'UNAUTHENTICATED'));
     req.user = user;
     req.authSession = session;

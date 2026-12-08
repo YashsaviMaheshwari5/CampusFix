@@ -4,6 +4,7 @@
 import dns from 'node:dns';
 import mongoose from 'mongoose';
 import { env } from './env.js';
+import { ensureDepartmentIndexes } from '../services/departmentIndexes.js';
 
 dns.setServers(['1.1.1.1', '8.8.8.8']);
 
@@ -18,5 +19,10 @@ export async function connectDatabase() {
     serverSelectionTimeoutMS: 8000,
   });
 
-  console.log('MongoDB connected');
+  console.log('MongoDB connected', {
+    host: mongoose.connection.host,
+    database: mongoose.connection.name,
+  });
+
+  await ensureDepartmentIndexes();
 }

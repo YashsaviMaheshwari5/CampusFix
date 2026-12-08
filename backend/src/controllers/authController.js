@@ -26,8 +26,10 @@ export async function register(req, res) {
 export async function login(req, res) {
   const { email, password } = req.body || {};
   if (typeof email !== 'string' || typeof password !== 'string') throw new AppError('Enter your email and password.', 400, 'VALIDATION_ERROR');
-  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash');
+  const user = await User.findOne({ email: email.trim().toLowerCase() })
+    .select('+passwordHash name email role active preferences');
   if (!user || !await verifyPassword(password, user.passwordHash)) throw new AppError('Email or password is incorrect.', 401, 'INVALID_CREDENTIALS');
+  if (user.active === false) throw new AppError('This account has been deactivated. Contact an administrator.', 403, 'ACCOUNT_INACTIVE');
   await issueToken(user, res);
   res.json({ success: true, data: { user: publicUser(user) } });
 }

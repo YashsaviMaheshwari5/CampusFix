@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Complaint from '../src/models/Complaint.js';
 import User from '../src/models/User.js';
+import Department from '../src/models/Department.js';
 import { create, getOne, update, updateStatus } from '../src/controllers/complaintController.js';
 import { allowRoles } from '../src/middleware/auth.js';
 import api from '../src/routes/api.js';
@@ -136,20 +137,24 @@ test('generic complaint updates reject protected fields and staff content edits'
 
 test('staff can update status only through the dedicated status controller', async (t) => {
   const complaint = makeComplaint();
+  const activeStaffId = '507f191e810c19729de860e9';
   t.mock.method(Complaint, 'findById', () => complaint);
   t.mock.method(User, 'findById', () => ({ select: async () => ({ preferences: { notifications: false } }) }));
+  const departmentId = '507f191e810c19729de860ea';
+  t.mock.method(User, 'findOne', () => ({ select: async () => ({ active: true, departmentMemberships: [{ department: departmentId, active: true }] }) }));
+  t.mock.method(Department, 'find', () => ({ select() { return { lean: async () => [{ categoryCodes: ['Maintenance'] }] }; } }));
 
   assert.equal(canUpdateComplaintStatus('staff'), true);
   assert.equal(canUpdateComplaintStatus('admin'), true);
   assert.equal(canUpdateComplaintStatus('student'), false);
 
   const response = makeResponse();
-  await updateStatus(makeRequest('staff', 'staff-1', { body: { status: 'Acknowledged', note: 'Reviewed by facilities.' } }), response);
+  await updateStatus(makeRequest('staff', activeStaffId, { body: { status: 'Acknowledged', note: 'Reviewed by facilities.' } }), response);
   assert.equal(response.body.data.complaint.status, 'Acknowledged');
   assert.equal(complaint.statusHistory.length, 1);
-  assert.equal(String(complaint.statusHistory[0].changedBy), 'staff-1');
+  assert.equal(String(complaint.statusHistory[0].changedBy), activeStaffId);
 
-  await assert.rejects(updateStatus(makeRequest('staff', 'staff-1', { body: { status: 'Submitted' } }), makeResponse()), (error) => error.statusCode === 400 && error.code === 'INVALID_STATUS_TRANSITION');
+  await assert.rejects(updateStatus(makeRequest('staff', activeStaffId, { body: { status: 'Submitted' } }), makeResponse()), (error) => error.statusCode === 400 && error.code === 'INVALID_STATUS_TRANSITION');
   await assert.rejects(updateStatus(makeRequest('staff', 'staff-1', { body: { status: 'Resolved', title: 'Injected content edit' } }), makeResponse()), (error) => error.statusCode === 400);
   assert.equal(canTransitionComplaintStatus('Submitted', 'Acknowledged'), true);
   assert.equal(canTransitionComplaintStatus('Resolved', 'Submitted'), false);
