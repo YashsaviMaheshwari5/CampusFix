@@ -1,3 +1,4 @@
+
 import { assignComplaint, getEligibleStaffForComplaint } from '../services/complaintAssignment.js';
 import { validateAssignmentBody } from '../utils/assignmentRequestRules.js';
 import { publishComplaintEvent } from '../services/notificationService.js';
@@ -29,8 +30,14 @@ export async function eligibleStaff(req, res) {
 
 export async function assign(req, res) {
   const { staffId } = validateAssignmentBody(req.body);
-  const complaint = await assignComplaint({ complaintId: req.params.id, staffId, adminId: req.user._id });
+  const complaint = await assignComplaint({
+    complaintId: req.params.id,
+    staffId,
+    adminId: req.user._id,
+  });
+
   const previousAssignee = complaint.assignmentHistory.at(-1)?.previousAssignee;
+
   await publishComplaintEvent({
     event: previousAssignee ? 'reassigned' : 'assigned',
     eventKey: `assignment:${complaint._id}:${complaint.assignmentHistory.at(-1)?.assignedAt?.toISOString?.() || complaint.assignmentHistory.at(-1)?.assignedAt}`,
@@ -38,11 +45,16 @@ export async function assign(req, res) {
     actorId: req.user._id,
     formerStaffId: previousAssignee,
   });
+
   const object = complaint.toObject({ versionKey: false });
   object.assignedTo = safeAssignmentUser(object.assignedTo);
   object.assignmentHistory = safeAssignmentHistory(object.assignmentHistory);
+
   for (const cycle of object.resolutionHistory || []) {
-    cycle.evidence = (cycle.evidence || []).map(({ filename: _filename, ...safeMetadata }) => safeMetadata);
+    cycle.evidence = (cycle.evidence || []).map(
+      ({ filename: _filename, ...safeMetadata }) => safeMetadata
+    );
   }
+
   res.json({ success: true, data: { complaint: object } });
 }
