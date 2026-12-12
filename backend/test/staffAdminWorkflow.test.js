@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import process from 'node:process';
+import mongoose from 'mongoose';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'campusfix-staff-admin-test-secret-32-characters';
@@ -41,6 +42,13 @@ function response() {
   };
 }
 
+function query(value) {
+  return { select() { return this; }, session() { return this; }, then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); } };
+}
+function mockTransaction(t) {
+  t.mock.method(mongoose, 'startSession', async () => ({ async withTransaction(callback) { return callback({ transaction: true }); }, async endSession() {} }));
+}
+
 function routeFor(path, method) {
   const layer = api.stack.find((entry) => entry.route?.path === path && entry.route.methods[method]);
   assert.ok(layer, `expected ${method.toUpperCase()} ${path}`);
@@ -66,10 +74,12 @@ test('staff account routes require authentication and the admin role', () => {
 });
 
 test('admin staff creation hashes the temporary password, fixes role to staff, and returns no secret', async (t) => {
+  mockTransaction(t);
   const savedUsers = [];
   t.mock.method(User, 'exists', async () => false);
   t.mock.method(User.prototype, 'save', async function saveMock() { savedUsers.push(this); return this; });
-  t.mock.method(Department, 'find', () => ({ select: async () => [{ _id: departmentId }] }));
+  t.mock.method(Department, 'find', () => ({ select() { return this; }, session() { return this; }, then(resolve, reject) { return Promise.resolve([{ _id: departmentId }]).then(resolve, reject); } }));
+  t.mock.method(Department, 'updateMany', async () => ({ matchedCount: 1 }));
 
   const res = response();
   await createStaff(req('admin', {
@@ -147,11 +157,12 @@ test('student profile updates cannot promote role or add department memberships'
 });
 
 test('deactivation revokes active sessions and preserves membership references as inactive history', async (t) => {
+  mockTransaction(t);
   const staff = new User({
     _id: staffId, name: 'Staff Member', email: 'staff@example.test', passwordHash: 'hash', role: 'staff', active: true,
     departmentMemberships: [{ department: departmentId, active: true, addedBy: adminId }],
   });
-  t.mock.method(User, 'findOne', async () => staff);
+  t.mock.method(User, 'findOne', () => query(staff));
   t.mock.method(User.prototype, 'save', async function saveMock() { return this; });
   let revokedFilter;
   t.mock.method(Session, 'updateMany', async (filter) => { revokedFilter = filter; return { modifiedCount: 1 }; });

@@ -39,7 +39,7 @@ function Feedback() {
     <div className="feedback-card"><form onSubmit={handleSubmit}>
       {error && <div role="alert" className="login-error">{error}</div>}{success && <div role="status">{success}</div>}
       <div className="rating-section"><h2>How was your CampusFix experience?</h2><p>Select a rating from 1 to 5.</p><div className="stars">{[1,2,3,4,5].map((star) => <button type="button" key={star} aria-label={`${star} stars`} aria-pressed={star === rating} className={star <= rating ? "star active-star" : "star"} onClick={() => setRating(star)}>★</button>)}</div></div>
-      <div className="form-group"><label>Your Feedback</label><textarea rows="6" required minLength={3} maxLength={2000} placeholder="Tell us about your experience..." value={message} onChange={(event) => setMessage(event.target.value)} /></div>
+      <div className="form-group"><label htmlFor="feedback-message">Your Feedback</label><textarea id="feedback-message" rows="6" required minLength={3} maxLength={2000} placeholder="Tell us about your experience..." value={message} onChange={(event) => setMessage(event.target.value)} /></div>
       <button type="submit" className="submit-btn" disabled={submitting}>{submitting ? "Submitting…" : "Submit Feedback"}</button>
     </form></div>
     <div className="previous-feedback"><h2>Your Previous Feedback</h2>

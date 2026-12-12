@@ -14,6 +14,7 @@ import Feedback from "./pages/Feedback";
 import Settings from "./pages/Settings";
 import AdminDepartments from "./pages/AdminDepartments";
 import AdminStaff from "./pages/AdminStaff";
+import AdminAnalytics from "./pages/AdminAnalytics";
 
 import { authService } from "./services/authService";
 import { complaintService } from "./services/complaintService";
@@ -24,19 +25,21 @@ function isAdminUrl(path) {
 }
 
 function adminPageForPath(path) {
+  if (path === "/admin/analytics") return "admin-analytics";
   if (path === "/admin/staff") return "admin-staff";
   if (path === "/admin/departments") return "admin-departments";
   return "dashboard";
 }
 
 function adminPathForPage(page) {
+  if (page === "admin-analytics") return "/admin/analytics";
   if (page === "admin-staff") return "/admin/staff";
   if (page === "admin-departments") return "/admin/departments";
   return "/admin";
 }
 
 function safeAdminReturnPath(path) {
-  return ["/admin", "/admin/staff", "/admin/departments"].includes(path) ? path : "/admin";
+  return ["/admin", "/admin/analytics", "/admin/staff", "/admin/departments"].includes(path) ? path : "/admin";
 }
 
 function App() {
@@ -60,6 +63,7 @@ function App() {
   const [complaints, setComplaints] = useState([]);
   const [activePage, setActivePage] = useState(() => adminPageForPath(initialPath));
   const [selectedComplaint, setSelectedComplaint] = useState(null);
+  const [complaintFilters, setComplaintFilters] = useState({});
 
   const [darkMode, setDarkMode] = useState(() => {
     try {
@@ -322,17 +326,36 @@ function App() {
     onSelectComplaint: setSelectedComplaint
   };
 
+  const openComplaintsWithFilters = (filters = {}) => {
+    setComplaintFilters(filters);
+    setSelectedComplaint(null);
+    setActivePage(user?.role === "student" ? "complaints" : "staff-complaints");
+  };
+
+  const openAnalyticsComplaints = (filters = {}) => {
+    setComplaintFilters(filters);
+    setSelectedComplaint(null);
+    setActivePage("staff-complaints");
+  };
+
+  const navigateFromDashboard = (page) => {
+    setSelectedComplaint(null);
+    if (page === "complaints" || page === "staff-complaints") setComplaintFilters({});
+    setActivePage(page);
+  };
+
   // Stage 3: Role-specific pages.
   const pages = {
     dashboard: (
       <Dashboard
         {...commonProps}
         user={user}
-        onNavigate={setActivePage}
+        onNavigate={navigateFromDashboard}
+        onOpenComplaints={openComplaintsWithFilters}
       />
     ),
 
-    notifications: <Notifications />,
+    notifications: <Notifications onOpenComplaint={(complaintId) => setSelectedComplaint({ _id: complaintId })} />,
 
     knowledge: <KnowledgeBase />,
 
@@ -352,18 +375,23 @@ function App() {
     // Staff/admin only.
     pages["staff-complaints"] = (
       <Complaints
+        key={JSON.stringify(complaintFilters)}
         {...commonProps}
         loading={dataLoading}
         staffView
         user={user}
+        initialFilters={complaintFilters}
       />
     );
   } else {
     // Student only.
     pages.complaints = (
       <Complaints
+        key={JSON.stringify(complaintFilters)}
         {...commonProps}
         loading={dataLoading}
+        user={user}
+        initialFilters={complaintFilters}
       />
     );
 
@@ -380,6 +408,7 @@ function App() {
   }
 
   if (user?.role === "admin") {
+    pages["admin-analytics"] = <AdminAnalytics onOpenComplaints={openAnalyticsComplaints} />;
     pages["admin-staff"] = <AdminStaff />;
     pages["admin-departments"] = <AdminDepartments />;
   }
@@ -396,6 +425,7 @@ function App() {
         activePage={activePage}
         setActivePage={(page) => {
           if (pages[page]) {
+            if (page === "complaints" || page === "staff-complaints") setComplaintFilters({});
             setActivePage(page);
             setSelectedComplaint(null);
             if (user?.role === "admin") window.history.pushState({}, "", adminPathForPage(page));

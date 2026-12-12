@@ -12,6 +12,7 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'campusfix-http-test-secret-please-use-a-long-random-value';
 process.env.JWT_EXPIRES_IN = '1h';
 process.env.CLIENT_ORIGIN = clientOrigin;
+delete process.env.CLIENT_ORIGINS;
 process.env.COOKIE_SECURE = 'false';
 if (testMongoUri) process.env.MONGODB_URI = testMongoUri;
 const uploadDirectory = await mkdtemp(path.join(os.tmpdir(), 'campusfix-http-uploads-'));
@@ -39,8 +40,11 @@ test.after(async () => {
 
 test('Express HTTP health, JSON parsing, and CORS behavior', async () => {
   const health = await request('/health');
-  assert.equal(health.status, 200);
-  assert.equal((await health.json()).success, true);
+  assert.equal(health.status, 503);
+  assert.deepEqual(await health.json(), {
+    success: false,
+    data: { status: 'not_ready', database: 'disconnected' },
+  });
 
   const malformedJson = await request('/auth/register', {
     method: 'POST', headers: json(), body: '{invalid-json',
@@ -53,6 +57,17 @@ test('Express HTTP health, JSON parsing, and CORS behavior', async () => {
   });
   assert.equal(preflight.headers.get('access-control-allow-origin'), clientOrigin);
   assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+
+  const ipLoopbackPreflight = await request('/auth/login', {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'http://127.0.0.1:5173',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'content-type',
+    },
+  });
+  assert.equal(ipLoopbackPreflight.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
+  assert.equal(ipLoopbackPreflight.headers.get('access-control-allow-credentials'), 'true');
 
   const deniedOrigin = await request('/complaints', {
     method: 'POST', headers: { origin: 'https://untrusted.example', 'content-type': 'application/json' }, body: '{}',

@@ -14,6 +14,8 @@ function AdminStaff() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
+  const [deactivateTarget, setDeactivateTarget] = useState(null);
   const activeDepartments = useMemo(() => departments.filter((department) => department.active), [departments]);
 
   useEffect(() => {
@@ -28,15 +30,17 @@ function AdminStaff() {
       .catch((err) => { if (active) setError(err.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [retryKey]);
 
   const clearForm = () => {
     setEditingId('');
+    setDeactivateTarget(null);
     setForm(initialForm);
     setDepartmentIds([]);
   };
 
   const editStaff = (user) => {
+    setDeactivateTarget(null);
     setEditingId(user._id);
     setForm({ name: user.name, email: user.email, password: '', confirmPassword: '' });
     setDepartmentIds((user.departmentMemberships || [])
@@ -74,12 +78,12 @@ function AdminStaff() {
   };
 
   const deactivateStaff = async (user) => {
-    if (!window.confirm(`Deactivate ${user.name}'s staff account? Their active sessions will be revoked.`)) return;
     setSaving(true); setError(''); setNotice('');
     try {
       const result = await apiRequest(`/admin/users/${user._id}/deactivate`, { method: 'POST' });
       setStaff((current) => current.map((item) => item._id === user._id ? result.user : item));
       setNotice(`${user.name}'s account was deactivated.`);
+      setDeactivateTarget(null);
       if (editingId === user._id) clearForm();
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
@@ -87,7 +91,7 @@ function AdminStaff() {
 
   return <section className="settings-page">
     <div className="page-header"><div><span className="dashboard-label">ADMINISTRATION</span><h1>Manage Staff</h1><p>Create staff accounts, update details, assign departments, and deactivate access.</p></div></div>
-    {error && <p role="alert" className="login-error">{error}</p>}
+    {error && <div role="alert" className="login-error">{error}{!loading && <button type="button" className="retry-inline-button" onClick={() => { setLoading(true); setError(''); setRetryKey((value) => value + 1); }}>Refresh staff data</button>}</div>}
     {notice && <p role="status" className="department-notice">{notice}</p>}
     {loading ? <p role="status">Loading staff accounts…</p> : <div className="staff-admin-grid">
       <div className="settings-card">
@@ -113,7 +117,7 @@ function AdminStaff() {
           ));
           return <article className="department-row" key={user._id}>
             <div><strong>{user.name}</strong><span className={`department-state ${user.active ? 'is-active' : ''}`}>{user.active ? 'Active' : 'Inactive'}</span><p>{user.email}</p><p>{memberships.length ? memberships.join(', ') : 'No active department memberships'}</p></div>
-            <div className="department-actions"><button type="button" className="department-secondary" disabled={saving} onClick={() => editStaff(user)}>Edit</button>{user.active && <button type="button" className="department-secondary" disabled={saving} onClick={() => deactivateStaff(user)}>Deactivate</button>}</div>
+            {deactivateTarget === user._id ? <div className="inline-confirmation" role="group" aria-label={`Confirm deactivation of ${user.name}`}><p>Deactivate this account? Active sessions will be revoked.</p><button type="button" className="department-secondary" disabled={saving} onClick={() => setDeactivateTarget(null)}>Cancel</button><button type="button" className="danger-button" disabled={saving} onClick={() => deactivateStaff(user)}>{saving ? 'Deactivating…' : 'Confirm deactivation'}</button></div> : <div className="department-actions"><button type="button" className="department-secondary" disabled={saving} onClick={() => editStaff(user)}>Edit</button>{user.active && <button type="button" className="danger-button" disabled={saving} onClick={() => setDeactivateTarget(user._id)}>Deactivate</button>}</div>}
           </article>;
         })}</div>}
       </div>

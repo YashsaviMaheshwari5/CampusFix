@@ -15,7 +15,8 @@ export function errorHandler(error, _req, res, _next) {
   if (error.code === 11000) err = new AppError('An account with this email already exists.', 409, 'DUPLICATE');
   if (error instanceof multer.MulterError) err = new AppError(error.code === 'LIMIT_FILE_SIZE' ? 'Images must be 5 MB or smaller.' : 'The uploaded file could not be accepted.', 400, 'UPLOAD_ERROR');
   const status = err.statusCode || 500;
-  if (status >= 500) console.error(error);
+  if (status >= 500 && !err.isOperational) console.error(error);
   if (res.headersSent) return res.end();
-  res.status(status).json({ success: false, error: { code: err.code || 'INTERNAL_ERROR', message: status >= 500 ? 'Something went wrong. Please try again.' : err.message } });
+  const message = status >= 500 && !err.isOperational ? 'Something went wrong. Please try again.' : err.message;
+  res.status(status).json({ success: false, error: { code: err.code || 'INTERNAL_ERROR', message } });
 }

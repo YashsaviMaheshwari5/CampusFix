@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../services/api";
 import { complaintService } from "../services/complaintService";
 import StatusUpdatePanel from "../components/StatusUpdatePanel.jsx";
+import ComplaintAssignmentPanel from "../components/ComplaintAssignmentPanel.jsx";
+import ResolutionWorkflowPanel from "../components/ResolutionWorkflowPanel.jsx";
 import { canManageComplaints } from "../utils/complaintStatus.js";
+import { complaintStatusLabel } from "../utils/resolutionWorkflow.js";
+import ComplaintConversation from "../components/ComplaintConversation.jsx";
 
 function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
   const [loadedComplaint, setLoadedComplaint] = useState(null);
@@ -21,9 +25,15 @@ function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
   }, [complaint?._id, attempt]);
 
   const details = loadedComplaint || complaint;
+  const currentAssigneeId = details?.assignedTo?.id || details?.assignedTo?._id || details?.assignedTo;
+  const isCurrentAssignee = String(currentAssigneeId || "") === String(user?.id || user?._id || "");
   const updateComplaint = (updatedComplaint) => {
     setLoadedComplaint(updatedComplaint);
     onUpdated?.(updatedComplaint);
+  };
+  const reloadComplaint = async () => {
+    const { complaint: refreshed } = await complaintService.get(complaint._id);
+    updateComplaint(refreshed);
   };
   if (loading) return <div className="details-page"><p role="status">Loading complaint details…</p></div>;
   if (error) return <div className="details-page"><p role="alert" className="login-error">{error}</p><button className="submit-btn" onClick={() => { setError(""); setLoading(true); setAttempt((value) => value + 1); }}>Try again</button><button className="back-btn" onClick={onBack}>← Back to Complaints</button></div>;
@@ -45,13 +55,24 @@ function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
   }
 
 
-  const timeline = (details.statusHistory || []).map((event) => ({
-    title: event.status,
+  const statusHistory = details.statusHistory || [];
+  const timeline = statusHistory.map((event, index) => ({
+    title: index === statusHistory.length - 1 ? complaintStatusLabel(event.status, details) : event.status,
     description: event.note || `Complaint status changed to ${event.status}.`,
     completed: true,
     date: event.changedAt ? new Date(event.changedAt).toLocaleString() : "",
   }));
-  if (!timeline.length) timeline.push({ title: details.status, description: "Current complaint status.", completed: true, date: "" });
+  if (!timeline.length) timeline.push({ title: complaintStatusLabel(details.status, details), description: "Current complaint status.", completed: true, date: "" });
+
+  const statusClass = ({
+    Submitted: "pending-badge",
+    Acknowledged: "pending-badge",
+    "In Progress": "progress-badge",
+    Resolved: "resolved-badge",
+    Closed: "resolved-badge",
+    Reopened: "progress-badge",
+    Rejected: "progress-badge",
+  })[details.status] || "progress-badge";
 
 
   return (
@@ -94,17 +115,7 @@ function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
 
         {/* Status */}
 
-        <span
-          className={
-            details.status === "Resolved"
-              ? "resolved-badge"
-              : ["Pending", "Submitted", "Acknowledged"].includes(details.status)
-              ? "pending-badge"
-              : "progress-badge"
-          }
-        >
-          {details.status}
-        </span>
+        <span className={statusClass}>{complaintStatusLabel(details.status, details)}</span>
 
       </div>
 
@@ -133,7 +144,25 @@ function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
 
           </div>
 
-          {canManageComplaints(user?.role) && <StatusUpdatePanel key={`${details._id}:${details.status}`} role={user.role} complaint={details} onUpdated={updateComplaint} />}
+          {user?.role === "admin" && <ComplaintAssignmentPanel key={details._id} complaint={details} onUpdated={updateComplaint} onReload={reloadComplaint} />}
+          {(user?.role === "admin" || user?.role === "staff") && <div className="details-card assignment-history-card">
+            <h2>Assignment history</h2>
+            {(details.assignmentHistory || []).length ? <ol className="assignment-history-list">{details.assignmentHistory.map((entry, index) => <li key={`${entry.assignedAt || index}-${index}`}>
+              <strong>{entry.newAssignee?.name || "Staff member"}</strong> assigned by {entry.assignedBy?.name || "Administrator"}
+              {entry.previousAssignee && <span> (previously {entry.previousAssignee.name || "another staff member"})</span>}
+              {entry.assignedAt && <small>{new Date(entry.assignedAt).toLocaleString()}</small>}
+            </li>)}</ol> : <p>No assignment changes have been recorded.</p>}
+          </div>}
+          {user?.role === "staff" && details.assignedTo && <div className="details-card assignment-summary-card">
+            <h2>Assigned staff member</h2><p>{details.assignedTo.name || "Staff member"}{details.assignedTo.email && ` · ${details.assignedTo.email}`}</p>
+          </div>}
+          {canManageComplaints(user?.role) && (user.role === "admin" || isCurrentAssignee)
+            ? <StatusUpdatePanel key={`${details._id}:${details.status}`} role={user.role} complaint={details} onUpdated={updateComplaint} />
+            : user?.role === "staff" && <div className="details-card status-update-card"><h2>Update complaint status</h2><p>{details.assignedTo ? "Only the assigned staff member can update this complaint." : "This complaint must be assigned before staff can update its status."}</p></div>}
+
+          <ResolutionWorkflowPanel complaint={details} user={user} onUpdated={updateComplaint} onReload={reloadComplaint} />
+
+          <ComplaintConversation key={details._id} complaintId={details._id} complaint={details} user={user} />
 
           {details.attachments?.length > 0 && <div className="details-card">
             <h2>Attachments</h2>
@@ -241,6 +270,11 @@ function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
               </strong>
 
             </div>
+
+            {details.assignedTo?.name && <div className="detail-row">
+              <span>Assigned to</span>
+              <strong>{details.assignedTo.name}</strong>
+            </div>}
 
 
             <div className="detail-row">

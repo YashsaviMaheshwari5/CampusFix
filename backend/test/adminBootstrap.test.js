@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../src/models/User.js';
 import { createFirstAdmin, validateAdminBootstrapConfig } from '../src/services/adminBootstrap.js';
-import { verifyPassword } from '../src/utils/password.js';
+import { hashPassword, verifyPassword } from '../src/utils/password.js';
 
 const validInput = {
   nodeEnv: 'development',
@@ -149,6 +149,35 @@ test('an admin created by bootstrap can log in through the existing authenticati
   const meRes = { json(body) { this.body = body; return this; } };
   me(authReq, meRes);
   assert.equal(meRes.body.data.user.role, 'admin');
+});
+
+test('login uses the same 401 for an unknown email and a password mismatch', async (t) => {
+  process.env.NODE_ENV = 'test';
+  process.env.JWT_SECRET = 'campusfix-admin-bootstrap-login-test-secret';
+  const [{ login }, { default: Session }] = await Promise.all([
+    import('../src/controllers/authController.js'),
+    import('../src/models/Session.js'),
+  ]);
+  let account = null;
+  t.mock.method(User, 'findOne', () => ({ select: async () => account }));
+  const sessionCreate = t.mock.method(Session, 'create', async (record) => record);
+  const response = {
+    cookie() { throw new Error('invalid credentials must not issue a cookie'); },
+    json() { throw new Error('invalid credentials must not return a successful response'); },
+  };
+
+  await assert.rejects(login({ body: { email: 'admin@example.test', password: 'provided-password' } }, response), {
+    statusCode: 401, code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect.',
+  });
+
+  account = {
+    _id: 'existing-admin-id', name: 'Administrator', email: 'admin@example.test', role: 'admin', active: true,
+    preferences: {}, passwordHash: await hashPassword('different-password'),
+  };
+  await assert.rejects(login({ body: { email: 'admin@example.test', password: 'provided-password' } }, response), {
+    statusCode: 401, code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect.',
+  });
+  assert.equal(sessionCreate.mock.calls.length, 0);
 });
 
 test('staff and student login responses retain their selected roles without exposing hashes', async (t) => {

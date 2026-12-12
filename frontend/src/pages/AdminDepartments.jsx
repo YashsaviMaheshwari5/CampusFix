@@ -15,6 +15,8 @@ function AdminDepartments() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
+  const [deactivateTarget, setDeactivateTarget] = useState(null);
 
   const activeStaff = useMemo(() => staff.filter((user) => user.active !== false), [staff]);
   useEffect(() => {
@@ -29,7 +31,7 @@ function AdminDepartments() {
       .catch((err) => { if (active) setError(err.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [retryKey]);
   const selectStaff = (id) => {
     const user = staff.find((item) => item._id === id);
     setSelectedStaff(id);
@@ -59,6 +61,7 @@ function AdminDepartments() {
   };
 
   const editDepartment = (department) => {
+    setDeactivateTarget(null);
     setEditingId(department._id);
     setForm({ code: department.code, name: department.name, description: department.description || '', categoryCodes: department.categoryCodes || [] });
     setNotice(''); setError('');
@@ -69,6 +72,7 @@ function AdminDepartments() {
     try {
       const result = await apiRequest(`/admin/departments/${department._id}/deactivate`, { method: 'POST' });
       setDepartments((items) => items.map((item) => item._id === department._id ? result.department : item));
+      setDeactivateTarget(null);
       setNotice(`${department.name} deactivated. Existing references were preserved.`);
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
@@ -88,7 +92,7 @@ function AdminDepartments() {
 
   return <section className="settings-page">
     <div className="page-header"><div><span className="dashboard-label">ADMINISTRATION</span><h1>Departments</h1><p>Create departments and manage staff membership.</p></div></div>
-    {error && <p role="alert" className="login-error">{error}</p>}
+    {error && <div role="alert" className="login-error">{error}{!loading && <button type="button" className="retry-inline-button" onClick={() => { setLoading(true); setError(''); setRetryKey((value) => value + 1); }}>Refresh department data</button>}</div>}
     {notice && <p role="status" className="department-notice">{notice}</p>}
     {loading ? <p role="status">Loading department management…</p> : <div className="department-admin-grid">
       <div className="settings-card">
@@ -114,7 +118,7 @@ function AdminDepartments() {
         <h2>All departments</h2>
         {departments.length === 0 ? <p>No departments created yet.</p> : <div className="department-list">{departments.map((department) => <article className="department-row" key={department._id}>
           <div><strong>{department.name}</strong><span className={`department-state ${department.active ? 'is-active' : ''}`}>{department.active ? 'Active' : 'Inactive'}</span><p>{department.code} · {(department.categoryCodes || []).join(', ') || 'No categories'}</p>{department.description && <p>{department.description}</p>}</div>
-          <div className="department-actions"><button type="button" className="department-secondary" onClick={() => editDepartment(department)}>Edit</button>{department.active && <button type="button" className="department-secondary" disabled={saving} onClick={() => deactivate(department)}>Deactivate</button>}</div>
+          {deactivateTarget === department._id ? <div className="inline-confirmation" role="group" aria-label={`Confirm deactivation of ${department.name}`}><p>New staff memberships will no longer use this department. Existing references remain.</p><button type="button" className="department-secondary" disabled={saving} onClick={() => setDeactivateTarget(null)}>Cancel</button><button type="button" className="danger-button" disabled={saving} onClick={() => deactivate(department)}>{saving ? 'Deactivating…' : 'Confirm deactivation'}</button></div> : <div className="department-actions"><button type="button" className="department-secondary" onClick={() => editDepartment(department)}>Edit</button>{department.active && <button type="button" className="danger-button" disabled={saving} onClick={() => setDeactivateTarget(department._id)}>Deactivate</button>}</div>}
         </article>)}</div>}
       </div>
     </div>}

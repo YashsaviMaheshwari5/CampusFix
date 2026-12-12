@@ -20,11 +20,19 @@ function ReportIssue({ onCreated }) {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-
     setForm((prev) => ({
       ...prev,
       [name]: value,
     }));
+  };
+
+  const handleFiles = (event) => {
+    const selected = Array.from(event.target.files || []);
+    const allowed = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+    if (selected.length > 3) { setFiles([]); setError('Attach no more than three images.'); event.target.value = ''; return; }
+    if (selected.some((file) => !allowed.has(file.type))) { setFiles([]); setError('Choose JPEG, PNG, GIF, or WebP image files.'); event.target.value = ''; return; }
+    if (selected.some((file) => file.size > 5 * 1024 * 1024)) { setFiles([]); setError('Each image must be 5 MB or smaller.'); event.target.value = ''; return; }
+    setError(''); setFiles(selected); event.target.value = '';
   };
 
   const handleSubmit = async (e) => {
@@ -107,12 +115,13 @@ function ReportIssue({ onCreated }) {
             {error && <div className="login-error" role="alert">{error}</div>}
             {success && <div className="success-message" role="status">{success}</div>}
             <div className="form-group">
-              <label>
+              <label htmlFor="complaint-title">
                 Issue Title <span>*</span>
               </label>
 
               <input
                 type="text"
+                id="complaint-title"
                 name="title"
                 required
                 minLength={5}
@@ -124,19 +133,20 @@ function ReportIssue({ onCreated }) {
             </div>
 
             <div className="form-group">
-              <label>Photos (optional, up to 3)</label>
-              <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple onChange={(event) => setFiles(Array.from(event.target.files || []))} />
+              <label htmlFor="complaint-photos">Photos (optional, up to 3)</label>
+              <input id="complaint-photos" type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple onChange={handleFiles} />
               <small className="input-help">Each image must be 5 MB or smaller.</small>
             </div>
 
             <div className="form-row">
               <div className="form-group">
-                <label>
+                <label htmlFor="complaint-category">
                   Category <span>*</span>
                 </label>
 
                 <select
                   name="category"
+                  id="complaint-category"
                   required
                   value={form.category}
                   onChange={handleChange}
@@ -152,12 +162,13 @@ function ReportIssue({ onCreated }) {
               </div>
 
               <div className="form-group">
-                <label>
+                <label htmlFor="complaint-priority">
                   Priority <span>*</span>
                 </label>
 
                 <select
                   name="priority"
+                  id="complaint-priority"
                   required
                   value={form.priority}
                   onChange={handleChange}
@@ -171,13 +182,14 @@ function ReportIssue({ onCreated }) {
             </div>
 
             <div className="form-group">
-              <label>
+              <label htmlFor="complaint-location">
                 Location <span>*</span>
               </label>
 
               <input
                 type="text"
                 name="location"
+                id="complaint-location"
                 required
                 maxLength={200}
                 placeholder="Example: Hostel Block A, Room 204"
@@ -187,12 +199,13 @@ function ReportIssue({ onCreated }) {
             </div>
 
             <div className="form-group">
-              <label>
+              <label htmlFor="complaint-description">
                 Description <span>*</span>
               </label>
 
               <textarea
                 name="description"
+                id="complaint-description"
                 rows="6"
                 required
                 minLength={10}

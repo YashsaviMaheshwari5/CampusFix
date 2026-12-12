@@ -14,7 +14,7 @@ function statusErrorMessage(error) {
 }
 
 export default function StatusUpdatePanel({ role, complaint, onUpdated }) {
-  const allowedStatuses = getAllowedStatusTransitions(complaint.status);
+  const allowedStatuses = getAllowedStatusTransitions(complaint.status, role);
   const [nextStatus, setNextStatus] = useState(allowedStatuses[0] || '');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -51,7 +51,7 @@ export default function StatusUpdatePanel({ role, complaint, onUpdated }) {
       <h2 id="status-update-heading">Update complaint status</h2>
       <p>Current status: <strong>{complaint.status}</strong></p>
       {allowedStatuses.length === 0 ? (
-        <p>This complaint is in a final status and has no further transitions.</p>
+        <p>No ordinary status update is available for this state. Resolution decisions and administrator interventions use dedicated workflows.</p>
       ) : (
         <form onSubmit={handleSubmit}>
           <div className="form-group">

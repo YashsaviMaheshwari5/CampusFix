@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { aiService } from "../services/aiService.js";
 
 function KnowledgeBase() {
   const articles = [
@@ -10,8 +11,16 @@ function KnowledgeBase() {
   ];
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
-  const loading = false;
-  const error = "";
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState(null);
+  const [answerError, setAnswerError] = useState('');
+  const [answerLoading, setAnswerLoading] = useState(false);
+  const askQuestion = async (event) => {
+    event.preventDefault(); setAnswerError(''); setAnswer(null); setAnswerLoading(true);
+    try { setAnswer(await aiService.answerKnowledge({ question })); }
+    catch (error) { setAnswerError(error.message || 'The help assistant is unavailable. Use article search instead.'); }
+    finally { setAnswerLoading(false); }
+  };
   // ==========================================\r
   // FILTER ARTICLES
   // ==========================================
@@ -37,91 +46,6 @@ function KnowledgeBase() {
       return matchesSearch && matchesCategory;
     }
   );
-
-
-  // ==========================================
-  // LOADING
-  // ==========================================
-
-  if (loading) {
-
-    return (
-      <div className="knowledge-page">
-
-        <div className="page-header">
-
-          <div>
-            <h1>Knowledge Base 📚</h1>
-
-            <p>
-              Loading helpful campus information...
-            </p>
-          </div>
-
-        </div>
-
-        <div className="knowledge-empty">
-
-          <h2>
-            Loading... ⏳
-          </h2>
-
-          <p>
-            Please wait while we fetch the articles.
-          </p>
-
-        </div>
-
-      </div>
-    );
-
-  }
-
-
-  // ==========================================
-  // ERROR
-  // ==========================================
-
-  if (error) {
-
-    return (
-      <div className="knowledge-page">
-
-        <div className="page-header">
-
-          <div>
-            <h1>Knowledge Base 📚</h1>
-
-            <p>
-              Find quick solutions to common campus problems.
-            </p>
-          </div>
-
-        </div>
-
-        <div className="knowledge-empty">
-
-          <h2>
-            Something went wrong ❌
-          </h2>
-
-          <p>
-            {error}
-          </p>
-
-          <button
-            className="submit-btn"
-            onClick={() => window.location.reload()}
-          >
-            Try Again
-          </button>
-
-        </div>
-
-      </div>
-    );
-
-  }
 
 
   // ==========================================
@@ -158,12 +82,25 @@ function KnowledgeBase() {
 
       </div>
 
+      <section className="knowledge-ai-panel" aria-labelledby="knowledge-ai-heading">
+        <h2 id="knowledge-ai-heading">Ask the Knowledge Base</h2>
+        <p>Answers are limited to available CampusFix help articles and include their sources.</p>
+        <form onSubmit={askQuestion}>
+          <label htmlFor="knowledge-question">Your question</label>
+          <textarea id="knowledge-question" required minLength={5} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about reporting a campus issue…" />
+          <button className="submit-btn" type="submit" disabled={answerLoading || question.trim().length < 5}>{answerLoading ? 'Searching and answering…' : 'Ask question'}</button>
+        </form>
+        {answerError && <p className="login-error" role="alert">{answerError}</p>}
+        {answer && <div className="knowledge-answer" role="status"><h3>Answer</h3><p>{answer.answer}</p>{answer.sources.length > 0 && <div><strong>Sources</strong><ul>{answer.sources.map((source) => <li key={source.id}><a href={source.url}>{source.title}</a></li>)}</ul></div>}</div>}
+      </section>
+
 
       {/* Search */}
 
       <div className="knowledge-search">
 
         <input
+          aria-label="Search help articles"
           type="text"
           placeholder="Search for a problem..."
           value={search}
@@ -304,6 +241,7 @@ function KnowledgeBase() {
             <div
               className="knowledge-card"
               key={article.id}
+              id={['maintenance-report', 'campus-wifi', 'shared-spaces', 'power-issue', 'campusfix-tips'][article.id - 1]}
             >
 
               {/* Icon */}

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
 import Complaint from '../src/models/Complaint.js';
 import User from '../src/models/User.js';
 import Department from '../src/models/Department.js';
@@ -63,6 +64,14 @@ function runMiddleware(middleware, req) {
   return receivedError;
 }
 
+function mockQuery(value) {
+  return {
+    select() { return this; },
+    session() { return this; },
+    then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
+  };
+}
+
 test('only students can create complaints; staff and admins are explicitly denied', async (t) => {
   assert.equal(canCreateComplaint('student'), true);
   assert.equal(canCreateComplaint('staff'), false);
@@ -115,6 +124,39 @@ test('students can edit their own complaint only in existing editable statuses',
   assert.equal(complaint.saveCalled, false);
 });
 
+test('students may change category while unassigned, but assigned complaints require controlled reassignment', async (t) => {
+  let current = makeComplaint({ __v: 3, assignedTo: null });
+  t.mock.method(Complaint, 'findById', () => current);
+  let filter;
+  let casResult = makeComplaint({ category: 'Electricity', __v: 4 });
+  t.mock.method(Complaint, 'findOneAndUpdate', (queryFilter) => {
+    filter = queryFilter;
+    const result = casResult;
+    casResult = null;
+    return Promise.resolve(result);
+  });
+
+  const response = makeResponse();
+  await update(makeRequest('student', 'student-1', { body: { category: 'Electricity' } }), response);
+  assert.equal(response.body.data.complaint.category, 'Electricity');
+  assert.deepEqual(filter, {
+    _id: 'complaint-1', submittedBy: 'student-1', status: 'Submitted',
+    category: 'Maintenance', assignedTo: null, __v: 3,
+  });
+
+  current = makeComplaint({ assignedTo: 'staff-1' });
+  await assert.rejects(
+    update(makeRequest('student', 'student-1', { body: { category: 'Electricity' } }), makeResponse()),
+    (error) => error.statusCode === 409 && error.code === 'ASSIGNMENT_REQUIRES_REASSIGNMENT' && /reassign it through the controlled workflow/i.test(error.message),
+  );
+
+  current = makeComplaint({ __v: 7, assignedTo: null });
+  await assert.rejects(
+    update(makeRequest('student', 'student-1', { body: { category: 'Electricity' } }), makeResponse()),
+    (error) => error.statusCode === 409 && error.code === 'STALE_COMPLAINT',
+  );
+});
+
 test('generic complaint updates reject protected fields and staff content edits', async (t) => {
   const complaint = makeComplaint();
   t.mock.method(Complaint, 'findById', () => complaint);
@@ -136,13 +178,20 @@ test('generic complaint updates reject protected fields and staff content edits'
 });
 
 test('staff can update status only through the dedicated status controller', async (t) => {
-  const complaint = makeComplaint();
   const activeStaffId = '507f191e810c19729de860e9';
-  t.mock.method(Complaint, 'findById', () => complaint);
+  let complaint = makeComplaint({ assignedTo: activeStaffId });
+  t.mock.method(mongoose, 'startSession', async () => ({
+    async withTransaction(callback) { return callback({ transaction: true }); },
+    async endSession() {},
+  }));
+  t.mock.method(Complaint, 'findById', () => mockQuery(complaint));
   t.mock.method(User, 'findById', () => ({ select: async () => ({ preferences: { notifications: false } }) }));
   const departmentId = '507f191e810c19729de860ea';
-  t.mock.method(User, 'findOne', () => ({ select: async () => ({ active: true, departmentMemberships: [{ department: departmentId, active: true }] }) }));
-  t.mock.method(Department, 'find', () => ({ select() { return { lean: async () => [{ categoryCodes: ['Maintenance'] }] }; } }));
+  t.mock.method(Department, 'findOne', () => mockQuery({ _id: departmentId }));
+  t.mock.method(Department, 'findOneAndUpdate', () => mockQuery({ _id: departmentId }));
+  t.mock.method(User, 'findOneAndUpdate', (filter) => mockQuery({ _id: filter._id }));
+  const updated = makeComplaint({ assignedTo: activeStaffId, status: 'Acknowledged', statusHistory: [{ status: 'Acknowledged', changedBy: activeStaffId, note: 'Reviewed by facilities.' }] });
+  t.mock.method(Complaint, 'findOneAndUpdate', () => mockQuery(updated));
 
   assert.equal(canUpdateComplaintStatus('staff'), true);
   assert.equal(canUpdateComplaintStatus('admin'), true);
@@ -151,13 +200,33 @@ test('staff can update status only through the dedicated status controller', asy
   const response = makeResponse();
   await updateStatus(makeRequest('staff', activeStaffId, { body: { status: 'Acknowledged', note: 'Reviewed by facilities.' } }), response);
   assert.equal(response.body.data.complaint.status, 'Acknowledged');
-  assert.equal(complaint.statusHistory.length, 1);
-  assert.equal(String(complaint.statusHistory[0].changedBy), activeStaffId);
+  assert.equal(updated.statusHistory.length, 1);
+  assert.equal(String(updated.statusHistory[0].changedBy), activeStaffId);
+  complaint = updated;
 
   await assert.rejects(updateStatus(makeRequest('staff', activeStaffId, { body: { status: 'Submitted' } }), makeResponse()), (error) => error.statusCode === 400 && error.code === 'INVALID_STATUS_TRANSITION');
   await assert.rejects(updateStatus(makeRequest('staff', 'staff-1', { body: { status: 'Resolved', title: 'Injected content edit' } }), makeResponse()), (error) => error.statusCode === 400);
   assert.equal(canTransitionComplaintStatus('Submitted', 'Acknowledged'), true);
   assert.equal(canTransitionComplaintStatus('Resolved', 'Submitted'), false);
+});
+
+test('ordinary status endpoint rejects resolution decisions and admin intervention transitions', async (t) => {
+  let current = makeComplaint({ status: 'In Progress' });
+  t.mock.method(Complaint, 'findById', () => current);
+  for (const [from, to] of [
+    ['In Progress', 'Resolved'],
+    ['Resolved', 'Closed'],
+    ['Resolved', 'Reopened'],
+    ['Closed', 'Reopened'],
+    ['Rejected', 'Reopened'],
+  ]) {
+    current = makeComplaint({ status: from });
+    await assert.rejects(
+      updateStatus(makeRequest('admin', 'admin-1', { body: { status: to, note: 'Should use a dedicated workflow.' } }), makeResponse()),
+      (error) => error.statusCode === 409 && error.code === 'LIFECYCLE_ACTION_REQUIRED',
+      `${from} -> ${to} must not use ordinary status PATCH`,
+    );
+  }
 });
 
 test('staff/admin endpoint middleware denies students and unknown roles', () => {
@@ -214,6 +283,7 @@ test('generic PATCH denies nested, array, and protected payload fields', async (
     { details: { submittedBy: 'student-2' } },
     { submittedBy: { _id: 'student-2' } },
     { statusHistory: [{ status: 'Resolved', changedBy: 'student-1' }] },
+    { resolutionHistory: [{ summary: 'Forged resolution', decision: 'confirmed' }] },
   ]) {
     await assert.rejects(
       update(makeRequest('student', 'student-1', { body }), makeResponse()),

@@ -2,6 +2,8 @@
 // Event handlers user ke click ko parent callback ke through report karte hain.
 import universityLogo from "../assets/university-logo.png";
 import { getSidebarMenuItems } from "../utils/navigation.js";
+import { useEffect, useState } from "react";
+import { notificationService } from "../services/notificationService.js";
 
 function Sidebar({
   activePage,
@@ -15,6 +17,17 @@ function Sidebar({
   // ==========================================
 
   const menuItems = getSidebarMenuItems(user?.role);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const refresh = () => notificationService.unreadCount(controller.signal)
+      .then((data) => setUnreadCount(data.unread))
+      .catch((error) => { if (error.name !== "AbortError") setUnreadCount(0); });
+    refresh();
+    const timer = window.setInterval(refresh, 60000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [user?.id, user?._id]);
 
 
   // ==========================================
@@ -65,7 +78,7 @@ function Sidebar({
           MAIN NAVIGATION
           ===================================== */}
 
-      <nav className="sidebar-nav">
+      <nav className="sidebar-nav" aria-label="Main navigation">
 
         {menuItems.map((item) => (
 
@@ -76,16 +89,18 @@ function Sidebar({
                 ? "active"
                 : ""
             }
+            aria-current={activePage === item.id ? "page" : undefined}
             onClick={() =>
               setActivePage(item.id)
             }
           >
 
-            <span>
+            <span aria-hidden="true">
               {item.icon}
             </span>
 
             {item.label}
+            {item.id === "notifications" && unreadCount > 0 && <span className="sidebar-notification-count" aria-label={`${unreadCount} unread notifications`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
 
           </button>
 
@@ -108,12 +123,13 @@ function Sidebar({
               ? "active"
               : ""
           }
+          aria-current={activePage === "settings" ? "page" : undefined}
           onClick={() =>
             setActivePage("settings")
           }
         >
 
-          <span>
+          <span aria-hidden="true">
             ⚙️
           </span>
 
@@ -128,7 +144,7 @@ function Sidebar({
           onClick={onLogout}
         >
 
-          <span>
+          <span aria-hidden="true">
             🚪
           </span>
 

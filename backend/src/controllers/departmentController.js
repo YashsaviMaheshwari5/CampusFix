@@ -4,6 +4,7 @@ import { AppError } from '../utils/AppError.js';
 import { validateDepartmentBody, validateMembershipBody } from '../utils/departmentRules.js';
 import { ensureDepartmentIndexes } from '../services/departmentIndexes.js';
 import { setStaffDepartmentMemberships } from '../services/staffMemberships.js';
+import { withEligibilityTransaction } from '../services/eligibilityTransaction.js';
 
 const publicFields = 'code name description categoryCodes';
 function mapDepartmentDuplicate(error) {
@@ -11,11 +12,13 @@ function mapDepartmentDuplicate(error) {
   if (error.code === 11000 && error.keyPattern?.code) throw new AppError('A department with this code already exists.', 409, 'DUPLICATE_DEPARTMENT_CODE');
   throw error;
 }
-async function assertCategoriesAvailable(categoryCodes, excludeId) {
+async function assertCategoriesAvailable(categoryCodes, excludeId, session) {
   if (!categoryCodes?.length) return;
   const filter = { active: true, categoryCodes: { $in: categoryCodes } };
   if (excludeId) filter._id = { $ne: excludeId };
-  const conflict = await Department.findOne(filter).select('name categoryCodes');
+  let query = Department.findOne(filter).select('name categoryCodes');
+  if (session) query = query.session(session);
+  const conflict = await query;
   if (conflict) throw new AppError(`One or more categories are already mapped to ${conflict.name}.`, 409, 'DUPLICATE_CATEGORY_MAPPING');
 }
 
@@ -39,31 +42,46 @@ export async function createDepartment(req, res) {
 export async function updateDepartment(req, res) {
   const fields = validateDepartmentBody(req.body, { partial: true });
   if (!Object.keys(fields).length) throw new AppError('Provide at least one department field to update.', 400, 'VALIDATION_ERROR');
-  const department = await Department.findById(req.params.id);
-  if (!department) throw new AppError('Department was not found.', 404, 'NOT_FOUND');
-  if (fields.code !== undefined || fields.categoryCodes?.length) await ensureDepartmentIndexes();
-  if (department.active && fields.categoryCodes?.length) await assertCategoriesAvailable(fields.categoryCodes, department._id);
-  Object.assign(department, fields, { updatedBy: req.user._id });
-  try { await department.save(); } catch (error) { return mapDepartmentDuplicate(error); }
+  if (fields.code !== undefined || fields.categoryCodes !== undefined) await ensureDepartmentIndexes();
+  let department;
+  try {
+    const update = async (session) => {
+      let query = Department.findById(req.params.id);
+      if (session) query = query.session(session);
+      department = await query;
+      if (!department) throw new AppError('Department was not found.', 404, 'NOT_FOUND');
+      if (department.active && fields.categoryCodes !== undefined) await assertCategoriesAvailable(fields.categoryCodes, department._id, session);
+      Object.assign(department, fields, { updatedBy: req.user._id });
+      await department.save(session ? { session } : undefined);
+    };
+    if (fields.categoryCodes !== undefined) await withEligibilityTransaction(update);
+    else await update(null);
+  } catch (error) { return mapDepartmentDuplicate(error); }
   res.json({ success: true, data: { department } });
 }
 export async function deactivateDepartment(req, res) {
-  const department = await Department.findById(req.params.id);
-  if (!department) throw new AppError('Department was not found.', 404, 'NOT_FOUND');
-  if (department.active) {
-    department.active = false;
-    department.updatedBy = req.user._id;
-    await department.save();
-  }
+  let department;
+  await withEligibilityTransaction(async (session) => {
+    department = await Department.findById(req.params.id).session(session);
+    if (!department) throw new AppError('Department was not found.', 404, 'NOT_FOUND');
+    if (department.active) {
+      department.active = false;
+      department.updatedBy = req.user._id;
+      await department.save({ session });
+    }
+  });
   res.json({ success: true, data: { department } });
 }
 export async function updateStaffDepartments(req, res) {
   const ids = validateMembershipBody(req.body);
-  const staff = await User.findOne({ _id: req.params.id, role: 'staff' });
-  if (!staff) throw new AppError('Staff account was not found.', 404, 'NOT_FOUND');
-  if (staff.active === false && ids.length) throw new AppError('Inactive staff accounts cannot receive active memberships.', 409, 'INACTIVE_STAFF');
-  await setStaffDepartmentMemberships(staff, ids, req.user._id);
-  await staff.save();
+  let staff;
+  await withEligibilityTransaction(async (session) => {
+    staff = await User.findOne({ _id: req.params.id, role: 'staff' }).session(session);
+    if (!staff) throw new AppError('Staff account was not found.', 404, 'NOT_FOUND');
+    if (staff.active === false && ids.length) throw new AppError('Inactive staff accounts cannot receive active memberships.', 409, 'INACTIVE_STAFF');
+    await setStaffDepartmentMemberships(staff, ids, req.user._id, session);
+    await staff.save({ session });
+  });
   const result = await User.findById(staff._id).select('name email active departmentMemberships').populate('departmentMemberships.department', 'code name active');
   res.json({ success: true, data: { user: result } });
 }

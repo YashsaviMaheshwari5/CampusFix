@@ -21,6 +21,7 @@ const staffMenuItems = [
 export function getSidebarMenuItems(role) {
   const items = canManageComplaints(role) ? [...staffMenuItems] : [...studentMenuItems];
   if (role === 'admin') items.push(
+    { id: 'admin-analytics', label: 'Analytics & Reports', icon: '📊' },
     { id: 'admin-staff', label: 'Manage Staff', icon: '👥' },
     { id: 'admin-departments', label: 'Departments', icon: '🏢' },
   );

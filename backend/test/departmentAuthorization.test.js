@@ -5,11 +5,15 @@ import mongoose from 'mongoose';
 import Department from '../src/models/Department.js';
 import User from '../src/models/User.js';
 import { allowRoles } from '../src/middleware/auth.js';
-import { createDepartment, deactivateDepartment, updateStaffDepartments } from '../src/controllers/departmentController.js';
+import { createDepartment, deactivateDepartment, updateDepartment, updateStaffDepartments } from '../src/controllers/departmentController.js';
 import { validateDepartmentBody, validateMembershipBody } from '../src/utils/departmentRules.js';
 import { activeCategoryIndexName, ensureDepartmentIndexes } from '../src/services/departmentIndexes.js';
 
 const response = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } });
+const query = (value) => ({ select() { return this; }, session() { return this; }, then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); } });
+function mockTransaction(t) {
+  t.mock.method(mongoose, 'startSession', async () => ({ async withTransaction(callback) { return callback({ transaction: true }); }, async endSession() {} }));
+}
 const request = (role, id = '507f191e810c19729de860e1', body = {}) => ({ user: { role, _id: id }, body, params: { id: '507f191e810c19729de860e2' } });
 const routes = (path, method) => {
   const layer = api.stack.find((entry) => entry.route?.path === path && entry.route.methods[method]);
@@ -152,9 +156,10 @@ test('a concurrent duplicate category write maps MongoDB duplicate-key failure t
 });
 
 test('department deactivation retains the department record and existing membership reference', async (t) => {
+  mockTransaction(t);
   const department = { _id: 'dept-1', active: true, saveCalled: false, async save() { this.saveCalled = true; } };
   const historicalMembership = { department: 'dept-1', active: true };
-  t.mock.method(Department, 'findById', async () => department);
+  t.mock.method(Department, 'findById', () => query(department));
   const res = response();
   await deactivateDepartment(request('admin'), res);
   assert.equal(res.body.data.department.active, false);
@@ -163,25 +168,44 @@ test('department deactivation retains the department record and existing members
   assert.equal(historicalMembership.active, true, 'deactivation does not rewrite historical membership records');
 });
 
+test('department category mapping changes use the eligibility transaction', async (t) => {
+  mockTransaction(t);
+  stubIndexSetup(t);
+  const department = {
+    _id: 'department-1', active: true, categoryCodes: ['Maintenance'],
+    async save(options) { this.saveOptions = options; },
+  };
+  t.mock.method(Department, 'findById', () => query(department));
+  t.mock.method(Department, 'findOne', () => query(null));
+  const res = response();
+  await updateDepartment(request('admin', 'admin-1', { categoryCodes: ['Electricity'] }), res);
+  assert.deepEqual(department.categoryCodes, ['Electricity']);
+  assert.equal(typeof department.saveOptions.session.withTransaction, 'function');
+  assert.equal(res.body.data.department, department);
+});
+
 test('students cannot manage staff memberships and inactive staff or departments cannot receive active membership', async (t) => {
   let error;
   allowRoles('admin')(request('student', '507f191e810c19729de860e3', { departmentIds: [] }), {}, (value) => { error = value; });
   assert.equal(error.statusCode, 403);
 
   const inactiveStaff = { active: false, departmentMemberships: [], saveCalled: false, async save() { this.saveCalled = true; } };
-  t.mock.method(User, 'findOne', async () => inactiveStaff);
+  mockTransaction(t);
+  t.mock.method(User, 'findOne', () => query(inactiveStaff));
   await assert.rejects(updateStaffDepartments(request('admin', 'admin-1', { departmentIds: ['507f191e810c19729de860ea'] }), response()), (error) => error.code === 'INACTIVE_STAFF');
   assert.equal(inactiveStaff.saveCalled, false);
 });
 
 test('only active departments are accepted for active staff memberships', async (t) => {
+  mockTransaction(t);
   const staff = { _id: 'staff-1', active: true, departmentMemberships: [], async save() {} };
-  t.mock.method(User, 'findOne', async () => staff);
-  t.mock.method(Department, 'find', () => ({ select: async () => [] }));
+  t.mock.method(User, 'findOne', () => query(staff));
+  t.mock.method(Department, 'find', () => ({ select() { return this; }, session() { return this; }, then(resolve, reject) { return Promise.resolve([]).then(resolve, reject); } }));
   await assert.rejects(updateStaffDepartments(request('admin', 'admin-1', { departmentIds: ['507f191e810c19729de860ea'] }), response()), (error) => error.code === 'INACTIVE_DEPARTMENT');
 });
 
 test('active staff can receive membership in an active department with admin attribution', async (t) => {
+  mockTransaction(t);
   const departmentId = '507f191e810c19729de860e4';
   const existingDepartmentId = '507f191e810c19729de860e6';
   const staff = {
@@ -189,8 +213,9 @@ test('active staff can receive membership in an active department with admin att
     departmentMemberships: [{ department: existingDepartmentId, active: true, addedAt: new Date('2026-01-01'), addedBy: '507f191e810c19729de860e7' }],
     async save() { this.saved = true; },
   };
-  t.mock.method(User, 'findOne', async () => staff);
-  t.mock.method(Department, 'find', () => ({ select: async () => [{ _id: departmentId }] }));
+  t.mock.method(User, 'findOne', () => query(staff));
+  t.mock.method(Department, 'find', () => ({ select() { return this; }, session() { return this; }, then(resolve, reject) { return Promise.resolve([{ _id: departmentId }]).then(resolve, reject); } }));
+  t.mock.method(Department, 'updateMany', async () => ({ matchedCount: 1 }));
   t.mock.method(User, 'findById', () => ({
     select() { return this; },
     populate() { return Promise.resolve({ _id: staff._id, departmentMemberships: staff.departmentMemberships }); },

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { complaintStatuses as backendStatuses, canTransitionComplaintStatus } from '../src/utils/complaintRules.js';
-import { canManageComplaints, complaintStatuses, getAllowedStatusTransitions } from '../../frontend/src/utils/complaintStatus.js';
+import { complaintStatuses as backendStatuses, canUseOrdinaryStatusEndpoint, getComplaintTransitionAction as getBackendTransitionAction } from '../src/utils/complaintRules.js';
+import { canManageComplaints, complaintStatuses, getAllowedStatusTransitions, getComplaintTransitionAction as getFrontendTransitionAction } from '../../frontend/src/utils/complaintStatus.js';
 import { getSidebarMenuItems } from '../../frontend/src/utils/navigation.js';
 import { updateStatusAndRefresh } from '../../frontend/src/services/complaintService.js';
 
@@ -18,11 +18,23 @@ test('staff controls are available only to supported staff and admin roles', () 
 test('frontend status choices match backend statuses and allowed transitions', () => {
   assert.deepEqual(complaintStatuses, backendStatuses);
   for (const currentStatus of backendStatuses) {
-    const backendTransitions = backendStatuses.filter((nextStatus) => (
-      nextStatus !== currentStatus && canTransitionComplaintStatus(currentStatus, nextStatus)
-    ));
-    assert.deepEqual(getAllowedStatusTransitions(currentStatus), backendTransitions, currentStatus);
+    for (const nextStatus of backendStatuses) {
+      assert.equal(
+        getFrontendTransitionAction(currentStatus, nextStatus),
+        getBackendTransitionAction(currentStatus, nextStatus),
+        `${currentStatus} -> ${nextStatus} lifecycle action`,
+      );
+    }
+    for (const role of ['staff', 'admin']) {
+      const backendTransitions = backendStatuses.filter((nextStatus) => (
+        nextStatus !== currentStatus && canUseOrdinaryStatusEndpoint(role, currentStatus, nextStatus)
+      ));
+      assert.deepEqual(getAllowedStatusTransitions(currentStatus, role), backendTransitions, `${role}: ${currentStatus}`);
+    }
   }
+  assert.deepEqual(getAllowedStatusTransitions('Reopened', 'staff'), ['In Progress']);
+  assert.deepEqual(getAllowedStatusTransitions('Reopened', 'admin'), []);
+  assert.equal(getAllowedStatusTransitions('In Progress', 'staff').includes('Resolved'), false);
 });
 
 test('status update uses the staff endpoint with credentialed PATCH then reloads complaint history', async (t) => {
