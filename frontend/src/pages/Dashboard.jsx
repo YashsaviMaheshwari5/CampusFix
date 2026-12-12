@@ -21,13 +21,22 @@ function Dashboard({ complaints, onSelectComplaint, user }) {
     return () => controller.abort();
   }, []);
 
-  // Logged-in user's name
-  const userName = localStorage.getItem("userName") || "Student";
+  // Logged-in user's name and initials
+  const userName = user?.name || "Student";
+  const initials =
+    userName
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => word[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "U";
 
 
   // Search complaints
-  const searchResults = complaints.filter((complaint) =>
-    complaint.title
+  const searchResults = (complaints || []).filter((complaint) =>
+    (complaint.title || "")
       .toLowerCase()
       .includes(search.toLowerCase())
   );
@@ -124,7 +133,7 @@ function Dashboard({ complaints, onSelectComplaint, user }) {
 
             {/* Dynamic User Name */}
             <strong>
-              Yashsavi M.
+              {userName}
             </strong>
 
             <span>
