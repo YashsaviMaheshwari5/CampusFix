@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import process from 'node:process';
 import mongoose from 'mongoose';
-import { withEligibilityTransaction } from '../src/services/eligibilityTransaction.js';
+
+process.env.NODE_ENV = 'test';
+const { withEligibilityTransaction } = await import('../src/services/eligibilityTransaction.js');
 
 test('eligibility work receives a MongoDB session and ends it after commit', async (t) => {
   const session = {

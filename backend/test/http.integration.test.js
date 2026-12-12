@@ -93,7 +93,7 @@ test('Express HTTP authenticated workflows with isolated MongoDB', { skip: !test
   const Complaint = models[1].default;
 
   const credentials = { name: 'HTTP Test Student', email: `http-student-${Date.now()}@example.test`, password: 'secure-test-password' };
-  const registration = await request('/auth/register', { method: 'POST', headers: json(), body: JSON.stringify(credentials) });
+  const registration = await request('/auth/register', { method: 'POST', headers: json({ origin: clientOrigin }), body: JSON.stringify(credentials) });
   assert.equal(registration.status, 201);
   const registrationCookie = cookieFrom(registration);
   assert.ok(registrationCookie?.startsWith('campusfix_token='));

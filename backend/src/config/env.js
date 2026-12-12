@@ -20,7 +20,7 @@ export function resolveClientOrigins({ nodeEnv, clientOrigin, configuredOrigins 
   if (explicitOrigins.length) return [...new Set(explicitOrigins)];
 
   const origins = [clientOrigin];
-  if (nodeEnv === 'development') {
+  if (nodeEnv === 'development' || nodeEnv === 'test') {
     const loopbackOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
     if (loopbackOrigins.includes(clientOrigin)) origins.push(...loopbackOrigins);
   }
@@ -43,6 +43,7 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
   cookieSecure: process.env.COOKIE_SECURE === 'true',
+  allowStandaloneMongoFallback: nodeEnv === 'development' && process.env.ALLOW_STANDALONE_MONGO_FALLBACK === 'true',
   adminName: process.env.ADMIN_NAME || '',
   adminEmail: process.env.ADMIN_EMAIL || '',
   adminPassword: process.env.ADMIN_PASSWORD || '',

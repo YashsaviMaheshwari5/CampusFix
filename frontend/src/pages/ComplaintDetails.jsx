@@ -144,7 +144,7 @@ function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
 
           </div>
 
-          {user?.role === "admin" && <ComplaintAssignmentPanel key={details._id} complaint={details} onUpdated={updateComplaint} onReload={reloadComplaint} />}
+          {user?.role === "admin" && <ComplaintAssignmentPanel key={`assign:${details._id}`} complaint={details} onUpdated={updateComplaint} onReload={reloadComplaint} />}
           {(user?.role === "admin" || user?.role === "staff") && <div className="details-card assignment-history-card">
             <h2>Assignment history</h2>
             {(details.assignmentHistory || []).length ? <ol className="assignment-history-list">{details.assignmentHistory.map((entry, index) => <li key={`${entry.assignedAt || index}-${index}`}>
@@ -162,7 +162,7 @@ function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
 
           <ResolutionWorkflowPanel complaint={details} user={user} onUpdated={updateComplaint} onReload={reloadComplaint} />
 
-          <ComplaintConversation key={details._id} complaintId={details._id} complaint={details} user={user} />
+          <ComplaintConversation key={`conversation:${details._id}`} complaintId={details._id} complaint={details} user={user} />
 
           {details.attachments?.length > 0 && <div className="details-card">
             <h2>Attachments</h2>

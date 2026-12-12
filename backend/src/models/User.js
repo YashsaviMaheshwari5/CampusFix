@@ -22,7 +22,8 @@ const userSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 userSchema.pre('validate', function validateDepartmentMembershipRole() {
-  const hasActiveMembership = this.departmentMemberships.some((membership) => membership.active);
+  const hasActiveMembership = Array.isArray(this.departmentMemberships)
+    && this.departmentMemberships.some((membership) => membership.active);
   if (hasActiveMembership && this.role !== 'staff') {
     this.invalidate('departmentMemberships', 'Only staff users may have active department memberships.');
   } else if (hasActiveMembership && this.active === false) {

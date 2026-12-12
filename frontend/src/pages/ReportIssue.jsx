@@ -77,7 +77,11 @@ function ReportIssue({ onCreated }) {
         priority: "",
       });
     } catch (submissionError) {
-      setError(submissionError.message || "Unable to submit complaint. Please try again.");
+      setError(
+        submissionError.status === 403
+          ? "Only student accounts can submit complaints. If you signed in as Staff or Admin in another tab, switch back to a student account and try again."
+          : submissionError.message || "Unable to submit complaint. Please try again."
+      );
     } finally {
       setLoading(false);
     }

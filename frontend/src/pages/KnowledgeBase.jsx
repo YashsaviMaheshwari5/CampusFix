@@ -8,6 +8,7 @@ function KnowledgeBase() {
     { id: 3, title: "Keep shared spaces clean", category: "Cleanliness", icon: "🧹", description: "Report cleanliness issues with a precise location so facilities staff can respond.", tips: ["Choose the correct building or common area.", "Describe the type of cleanup needed.", "Use High priority only for urgent health concerns."] },
     { id: 4, title: "Report a power issue", category: "Electricity", icon: "⚡", description: "Electrical faults can be hazardous. Keep a safe distance and report them promptly.", tips: ["Do not touch exposed wiring.", "State whether power is out for one room or a wider area.", "Mention visible sparks, smoke, or burning smells as urgent."] },
     { id: 5, title: "CampusFix complaint tips", category: "CampusFix", icon: "📋", description: "A clear complaint helps the right campus team understand and resolve the issue.", tips: ["Use a short, specific title.", "Select the closest matching category.", "Track progress from your dashboard."] },
+    { id: 6, title: "Report a hostel facility issue", category: "Hostel", icon: "🏠", description: "Get quick help for hostel room, furniture, water, or common-area issues.", tips: ["Mention your hostel block, floor, and room number.", "Include whether the issue affects your room or the whole floor.", "Report water or lock issues promptly for faster resolution."] },
   ];
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -21,31 +22,53 @@ function KnowledgeBase() {
     catch (error) { setAnswerError(error.message || 'The help assistant is unavailable. Use article search instead.'); }
     finally { setAnswerLoading(false); }
   };
-  // ==========================================\r
+  // ==========================================
   // FILTER ARTICLES
   // ==========================================
 
-  const filteredArticles = articles.filter(
-    (article) => {
+  const normalizeText = (value) =>
+    String(value || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
-      const matchesSearch =
-        article.title
-          .toLowerCase()
-          .includes(search.toLowerCase()) ||
+  const compactText = (value) =>
+    String(value || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
 
-        article.description
-          .toLowerCase()
-          .includes(search.toLowerCase());
+  const filteredArticles = articles.filter((article) => {
+    const query = search.trim();
+    const searchable = [
+      article.title,
+      article.category,
+      article.description,
+      ...(article.tips || []),
+    ].join(" ");
 
+    const normalizedQuery = normalizeText(query);
+    const normalizedSearchable = normalizeText(searchable);
+    const compactQuery = compactText(query);
+    const compactSearchable = compactText(searchable);
 
-      const matchesCategory =
-        selectedCategory === "All" ||
-        article.category === selectedCategory;
+    const matchesSearch =
+      !query ||
+      (compactQuery.length > 0 && compactSearchable.includes(compactQuery)) ||
+      (normalizedQuery.length > 0 &&
+        normalizedQuery
+          .split(" ")
+          .every((term) => normalizedSearchable.includes(term))) ||
+      (normalizedQuery.length === 0 &&
+        compactQuery.length === 0 &&
+        searchable.toLowerCase().includes(query.toLowerCase()));
 
+    const matchesCategory =
+      selectedCategory === "All" ||
+      article.category === selectedCategory;
 
-      return matchesSearch && matchesCategory;
-    }
-  );
+    return matchesSearch && matchesCategory;
+  });
 
 
   // ==========================================

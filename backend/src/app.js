@@ -24,7 +24,13 @@ app.use((req, res, next) => {
   if (['POST', 'PATCH', 'DELETE'].includes(req.method) && req.path.startsWith('/api/') && req.path !== '/api/auth/login' && req.path !== '/api/auth/register' && req.path !== '/api/auth/logout' && origin && !env.clientOrigins.includes(origin)) return res.status(403).json({ success: false, error: { code: 'INVALID_ORIGIN', message: 'Request origin is not allowed.' } });
   next();
 });
-app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false }));
+app.use(['/api/auth/login', '/api/auth/register'], rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: env.nodeEnv === 'production' ? 30 : 200,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { success: false, error: { code: 'RATE_LIMITED', message: 'Too many authentication attempts. Please wait a few minutes and try again.' } },
+}));
 app.use(['/api/ai', '/api/admin/ai'], rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false }));
 app.use('/api', api);
 app.use(notFound);

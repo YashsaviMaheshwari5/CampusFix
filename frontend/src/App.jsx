@@ -214,8 +214,46 @@ function App() {
     };
   }, []);
 
+  // Sync auth state across tabs when another tab signs in or signs out.
+  useEffect(() => {
+    const syncSession = () => {
+      authService.me()
+        .then(({ user: currentUser }) => {
+          if (!currentUser?.role) throw new Error("Invalid user session.");
+          setUser((prev) => {
+            if (prev?.id !== currentUser.id || prev?.role !== currentUser.role) {
+              setActivePage("dashboard");
+              setSelectedComplaint(null);
+              setDataLoading(true);
+            }
+            return currentUser;
+          });
+          setIsLoggedIn(true);
+        })
+        .catch((err) => {
+          if (err.status === 401 && isLoggedIn) {
+            setUser(null);
+            setIsLoggedIn(false);
+            setComplaints([]);
+            setSelectedComplaint(null);
+            setActivePage("dashboard");
+            setShowLogin(false);
+          }
+        });
+    };
+
+    const onStorage = (event) => {
+      if (event.key === "campusFixSessionSync") syncSession();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [isLoggedIn]);
+
   // Called only after Login.jsx verifies the backend role.
   const handleLogin = (nextUser) => {
+    try { localStorage.setItem("campusFixSessionSync", String(Date.now())); } catch { /* ignore storage errors */ }
     setUser(nextUser);
     setDataLoading(true);
     setIsLoggedIn(true);
@@ -262,6 +300,7 @@ function App() {
     } catch (logoutError) {
       setError(logoutError.message);
     } finally {
+      try { localStorage.setItem("campusFixSessionSync", String(Date.now())); } catch { /* ignore storage errors */ }
       setUser(null);
       setIsLoggedIn(false);
       setComplaints([]);
