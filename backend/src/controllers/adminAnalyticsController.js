@@ -66,4 +66,4 @@ export async function exportPdf(req, res) {
   res.setHeader('Content-Disposition', `attachment; filename="campusfix-analytics-${filters.from}-${filters.to}.pdf"`);
   res.setHeader('Content-Length', String(pdf.length));
   res.end(pdf);
-}`n
+}

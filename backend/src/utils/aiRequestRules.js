@@ -48,4 +48,4 @@ export function validateInsightsOutput(output, range) {
     throw new AppError('The AI provider returned invalid insights. Please retry later.', 502, 'AI_INVALID_OUTPUT');
   }
   return output.insights.map(({ type, title, description, dataBasis }) => ({ type, title: title.trim(), description: description.trim(), dataBasis: dataBasis.trim() }));
-}`n
+}
