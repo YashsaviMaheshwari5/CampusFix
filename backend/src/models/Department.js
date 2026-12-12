@@ -6,6 +6,8 @@ const departmentSchema = new mongoose.Schema({
   description: { type: String, trim: true, maxlength: 1000, default: '' },
   categoryCodes: { type: [{ type: String, enum: ['Maintenance', 'Cleanliness', 'Electricity', 'Internet', 'Water', 'Other'] }], default: [] },
   active: { type: Boolean, default: true },
+  // Allows the local demo seed to manage only the department it created.
+  demoDepartment: { type: Boolean, default: false, select: false },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true, autoIndex: false });

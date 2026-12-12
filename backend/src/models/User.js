@@ -15,6 +15,8 @@ const userSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ['student', 'staff', 'admin'], default: 'student' },
   active: { type: Boolean, default: true },
+  // Internal seed ownership marker; excluded from ordinary User queries and public responses.
+  demoAccount: { type: Boolean, default: false, select: false },
   departmentMemberships: { type: [departmentMembershipSchema], default: [] },
   preferences: { notifications: { type: Boolean, default: true } },
 }, { timestamps: true });

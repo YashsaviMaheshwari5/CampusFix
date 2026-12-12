@@ -21,4 +21,4 @@ test('development CORS accepts localhost aliases but explicit origins stay exact
   assert.deepEqual(resolveClientOrigins({
     nodeEnv: 'development', clientOrigin: 'http://localhost:5173', configuredOrigins: ['https://portal.example'],
   }), ['https://portal.example']);
-});`n
+});

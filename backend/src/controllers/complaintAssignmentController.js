@@ -45,4 +45,4 @@ export async function assign(req, res) {
     cycle.evidence = (cycle.evidence || []).map(({ filename: _filename, ...safeMetadata }) => safeMetadata);
   }
   res.json({ success: true, data: { complaint: object } });
-}`n
+}

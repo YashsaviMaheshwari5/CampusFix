@@ -1,5 +1,31 @@
 # CampusFix backend
 
+## Local demo accounts
+
+The optional demo seed uses these development-only credentials (the same password for all three):
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin.demo@campusfix.local` | `CampusFix-Demo-Only-2026!` |
+| Staff | `staff.demo@campusfix.local` | `CampusFix-Demo-Only-2026!` |
+| Student | `student.demo@campusfix.local` | `CampusFix-Demo-Only-2026!` |
+
+The password is intentionally public and must never be used in production. The script uses the existing bcrypt password helper and login/session flow. It creates active accounts with the fixed roles, plus an active department/category mapping and staff membership. Students have no staff membership. The Admin role can use admin routes; Staff is restricted by the existing persisted department/category and assignment policies; Students retain ownership-based complaint access.
+
+Copy `.env.example` to `.env`, set your own development `MONGODB_URI` and `JWT_SECRET`, and start the database before seeding. From this directory run:
+
+```powershell
+npm run seed:demo
+```
+
+By default, this accepts only `mongodb://localhost` or `127.0.0.1` with database `campusfix`, and only when `NODE_ENV=development`. To seed your own non-production Atlas development database deliberately, first verify the target in your private `.env`, then pass both the explicit opt-in and exact sanitized target (never include credentials):
+
+```powershell
+npm run seed:demo -- --allow-nonlocal-demo-db --confirm-target your-atlas-host.example/campusfix
+```
+
+Replace the example host and database with your own target. Production mode is always refused, even with the opt-in flags. The seed never prints connection strings or secrets. It creates or updates only the three dedicated demo identities previously created by this seed and its marker-owned `DEMOOPS` department; if a non-demo account already occupies one of the reserved emails or department code, the seed stops without changing that record. Other users, admin credentials, complaints and application data are not changed. It does not run automatically.
+
 Development CORS allows both `http://localhost:5173` and `http://127.0.0.1:5173` so either Vite loopback URL works. `CLIENT_ORIGINS` can explicitly provide a comma-separated origin allowlist; when set, it is used exactly. In other environments only the configured origin is allowed. The frontend's default API hostname follows the page hostname, keeping cookie requests on the same local site.
 
 ## Optional MongoDB SRV DNS resolver
@@ -29,7 +55,7 @@ The bootstrap script is an explicit, one-time command. It runs only when `NODE_E
 In PowerShell, configure the environment in the current terminal and run the seed from the backend folder:
 
 ```powershell
-Set-Location C:\Users\ASUS\CampusFix\backend
+Set-Location .\backend # from the repository root
 $env:NODE_ENV = 'development'
 $env:MONGODB_URI = 'mongodb://127.0.0.1:27017/campusfix'
 $env:ADMIN_NAME = Read-Host 'Administrator full name'

@@ -16,7 +16,7 @@ Prerequisites: Node.js 22+, npm, and a MongoDB deployment. Transaction-dependent
 2. Install dependencies and start the API:
 
    ```powershell
-   Set-Location C:\Users\ASUS\CampusFix\backend
+   Set-Location .\backend
    npm install
    npm run dev
    ```
@@ -25,7 +25,7 @@ Prerequisites: Node.js 22+, npm, and a MongoDB deployment. Transaction-dependent
 3. In another terminal, start the portal:
 
    ```powershell
-   Set-Location C:\Users\ASUS\CampusFix\frontend
+   Set-Location .\frontend
    npm install
    npm run dev
    ```
@@ -33,6 +33,20 @@ Prerequisites: Node.js 22+, npm, and a MongoDB deployment. Transaction-dependent
    Vite serves `http://localhost:5173`. The frontend defaults to `http://localhost:4000/api`; set `VITE_API_URL` in `frontend/.env.local` when using another API URL.
 4. Create the first local admin once, using the secure PowerShell instructions in [backend/README.md](backend/README.md#bootstrap-the-first-local-development-administrator). The seed refuses non-local database URIs and never promotes an existing account.
 5. Sign in as admin, create departments and staff accounts, add active department memberships, then use student and staff accounts to exercise complaint submission, assignment, lifecycle, messaging and notifications.
+
+## Local demo accounts
+
+For a quick local walkthrough, use the dedicated development-only accounts below. The password is intentionally public and must never be used in production:
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin.demo@campusfix.local` | `CampusFix-Demo-Only-2026!` |
+| Staff | `staff.demo@campusfix.local` | `CampusFix-Demo-Only-2026!` |
+| Student | `student.demo@campusfix.local` | `CampusFix-Demo-Only-2026!` |
+
+After creating your own `backend/.env` and configuring a development MongoDB database, run `npm run seed:demo` from `backend/`. The seed defaults to `localhost`/`127.0.0.1` database `campusfix`, refuses production mode and non-local databases without an explicit host/database confirmation, creates an active department mapping and staff membership, and is safe to rerun. It modifies only accounts bearing its internal demo marker and its own demo department; an existing non-demo account using a reserved demo email is left untouched and causes the seed to stop. See the backend README for the optional confirmation syntax when using your own non-production Atlas development database.
+
+Admin signs in at `/admin/login` and has access to all admin routes. Staff signs in at `/staff/login` and is limited to active department/category scope, with status changes restricted to the assigned staff member. Students sign in at `/student/login` and retain owner-only complaint access. The demo password is public: never use these accounts outside local development and never run the demo seed against production.
 
 The backend checks existing department code/category conflicts before creating its unique indexes. It also checks legacy notification event-key duplicates before creating the partial unique deduplication index. Existing records are not rewritten. A conflict prevents database readiness; resolve it through an explicitly reviewed data-maintenance procedure before restarting.
 
