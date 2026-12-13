@@ -56,6 +56,21 @@ function Welcome({ onSelectRole }) {
             </button>
           </article>
 
+          <article className="role-card">
+            <div className="role-icon">🛡️</div>
+            <h3>Admin Login</h3>
+            <p>
+              Manage staff access, departments
+              and campus operations securely.
+            </p>
+            <button
+              type="button"
+              onClick={() => onSelectRole("admin")}
+            >
+              Login as Admin <span>→</span>
+            </button>
+          </article>
+
         </div>
 
         <footer className="welcome-footer">

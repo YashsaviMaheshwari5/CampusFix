@@ -10,6 +10,7 @@ import { notificationsEnabled } from '../src/services/notificationService.js';
 import { errorHandler } from '../src/middleware/errors.js';
 import { allowRoles } from '../src/middleware/auth.js';
 import { hashPassword, verifyPassword } from '../src/utils/password.js';
+import { AppError } from '../src/utils/AppError.js';
 
 test('session token has a subject and role, and cookie is HttpOnly and same-site', () => {
   const secret = 'test-secret-with-at-least-32-characters';
@@ -72,6 +73,20 @@ test('central error middleware reports malformed JSON as a client error', () => 
   errorHandler({ type: 'entity.parse.failed', message: 'invalid json' }, {}, response, () => {});
   assert.equal(response.statusCode, 400);
   assert.equal(response.body.error.code, 'INVALID_JSON');
+});
+
+test('central error middleware returns sanitized operational provider errors but hides unexpected server errors', () => {
+  const response = {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  errorHandler(new AppError('The AI provider response was not valid JSON. Try again.', 502, 'AI_MALFORMED_JSON'), {}, response, () => {});
+  assert.equal(response.statusCode, 502);
+  assert.deepEqual(response.body.error, { code: 'AI_MALFORMED_JSON', message: 'The AI provider response was not valid JSON. Try again.' });
+  errorHandler(new Error('secret internal detail'), {}, response, () => {});
+  assert.equal(response.statusCode, 500);
+  assert.equal(response.body.error.message, 'Something went wrong. Please try again.');
 });
 
 test('password hashes are not plaintext and can be verified', async () => {

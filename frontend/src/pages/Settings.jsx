@@ -31,8 +31,8 @@ function Settings({ darkMode, onDarkModeChange, user, onUserChange }) {
         {error && <p role="alert" className="login-error">{error}</p>}
         <div className="form-group"><label htmlFor="settings-name">Full Name</label><input id="settings-name" type="text" minLength={2} maxLength={100} required value={name} onChange={(event) => setName(event.target.value)} /></div>
         <div className="form-group"><label htmlFor="settings-email">Email Address</label><input id="settings-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></div>
-        <div className="setting-row"><div><h3>Notifications 🔔</h3><p>Receive updates about your complaints.</p></div><label className="toggle"><input type="checkbox" checked={notifications} onChange={(event) => setNotifications(event.target.checked)} /><span className="toggle-slider"></span></label></div>
-        <div className="setting-row"><div><h3>Dark Mode 🌙</h3><p>Switch between light and dark appearance.</p></div><label className="toggle"><input type="checkbox" checked={darkMode} onChange={(event) => onDarkModeChange(event.target.checked)} /><span className="toggle-slider"></span></label></div>
+        <div className="setting-row"><div><h3 id="notifications-setting-label">Notifications 🔔</h3><p>Receive updates about your complaints.</p></div><label className="toggle"><input type="checkbox" aria-labelledby="notifications-setting-label" checked={notifications} onChange={(event) => setNotifications(event.target.checked)} /><span className="toggle-slider"></span></label></div>
+        <div className="setting-row"><div><h3 id="dark-mode-setting-label">Dark Mode 🌙</h3><p>Switch between light and dark appearance.</p></div><label className="toggle"><input type="checkbox" aria-labelledby="dark-mode-setting-label" checked={darkMode} onChange={(event) => onDarkModeChange(event.target.checked)} /><span className="toggle-slider"></span></label></div>
         <button type="submit" className="submit-btn" disabled={saving}>{saving ? "Saving…" : "Save Settings"}</button>{saved && <p role="status">Profile and preferences saved.</p>}
       </form>
     </div>

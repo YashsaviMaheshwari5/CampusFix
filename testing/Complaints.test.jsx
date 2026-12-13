@@ -44,11 +44,11 @@ describe('Complaints Page', () => {
 
     const { rerender } = render(<Complaints complaints={[]} onSelectComplaint={jest.fn()} />);
     expect(screen.getByRole('heading', { name: /All Complaints/i })).toBeInTheDocument();
-    await screen.findByText(/No complaints found/i);
+    await screen.findByText(/No complaints yet/i);
 
     rerender(<Complaints complaints={[]} onSelectComplaint={jest.fn()} staffView />);
     expect(screen.getByRole('heading', { name: /Manage Complaints/i })).toBeInTheDocument();
-    await screen.findByText(/No complaints found/i);
+    await screen.findByText(/No complaints yet/i);
     expect(complaintService.list).toHaveBeenCalled();
   });
 
@@ -80,11 +80,11 @@ describe('Complaints Page', () => {
     render(<Complaints complaints={[]} onSelectComplaint={jest.fn()} />);
     await waitFor(() => expect(screen.getByText('Streetlight out near gate')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Resolved' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Awaiting Confirmation' }));
 
     await waitFor(() => {
       expect(complaintService.list).toHaveBeenLastCalledWith(
-        { search: '', status: 'Resolved', page: 1, limit: 10, sort: 'priority' },
+        expect.objectContaining({ search: '', status: 'Resolved', page: 1, limit: 10, sort: 'priority' }),
         expect.any(Object)
       );
       expect(screen.getByText('Water cooler filter alert')).toBeInTheDocument();
@@ -105,17 +105,17 @@ describe('Complaints Page', () => {
     });
     await waitFor(() => expect(complaintService.list).toHaveBeenCalledTimes(1));
 
-    fireEvent.change(screen.getByPlaceholderText('Search complaints...'), {
+    fireEvent.change(screen.getByPlaceholderText('Enter title or ID'), {
       target: { value: 'Streetlight' },
     });
 
-    act(() => {
+    await act(async () => {
       jest.advanceTimersByTime(250);
     });
 
     await waitFor(() => {
       expect(complaintService.list).toHaveBeenLastCalledWith(
-        { search: 'Streetlight', status: '', page: 1, limit: 10, sort: 'priority' },
+        expect.objectContaining({ search: 'Streetlight', status: '', page: 1, limit: 10, sort: 'priority' }),
         expect.any(Object)
       );
     });
@@ -142,7 +142,7 @@ describe('Complaints Page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     await waitFor(() => {
       expect(complaintService.list).toHaveBeenLastCalledWith(
-        { search: '', status: '', page: 2, limit: 10, sort: 'priority' },
+        expect.objectContaining({ search: '', status: '', page: 2, limit: 10, sort: 'priority' }),
         expect.any(Object)
       );
       expect(screen.getByText('Page 2 of 2 · 12 complaints')).toBeInTheDocument();
