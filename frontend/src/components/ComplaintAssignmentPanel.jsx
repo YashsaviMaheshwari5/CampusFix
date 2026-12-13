@@ -6,22 +6,29 @@ const idOf = (user) => user && (user.id || user._id || user);
 export default function ComplaintAssignmentPanel({ complaint, onUpdated, onReload }) {
   const [eligibleStaff, setEligibleStaff] = useState([]);
   const [selectedStaffId, setSelectedStaffId] = useState('');
+  const [showReassign, setShowReassign] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [conflict, setConflict] = useState(false);
 
+  const currentAssigneeId = idOf(complaint.assignedTo);
+
   useEffect(() => {
     const controller = new AbortController();
     complaintService.eligibleStaff(complaint._id, controller.signal)
-      .then(({ staff }) => { setEligibleStaff(staff); setError(''); })
+      .then(({ staff }) => {
+        setEligibleStaff(staff);
+        if (!currentAssigneeId && staff.length === 1) {
+          setSelectedStaffId(staff[0].id);
+        }
+        setError('');
+      })
       .catch((requestError) => { if (requestError.name !== 'AbortError') setError(requestError.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [complaint._id]);
-
-  const currentAssigneeId = idOf(complaint.assignedTo);
+  }, [complaint._id, currentAssigneeId]);
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
@@ -39,6 +46,7 @@ export default function ComplaintAssignmentPanel({ complaint, onUpdated, onReloa
       const { complaint: updated } = await complaintService.assign(complaint._id, selectedStaffId);
       onUpdated?.(updated);
       setSelectedStaffId('');
+      setShowReassign(false);
       setSuccess('Complaint assignment saved.');
       setConflict(false);
     } catch (requestError) {
@@ -72,7 +80,14 @@ export default function ComplaintAssignmentPanel({ complaint, onUpdated, onReloa
     <section className="details-card assignment-card" aria-labelledby="assignment-heading">
       <h2 id="assignment-heading">Complaint assignment</h2>
       <p>Current assignee: <strong>{complaint.assignedTo?.name || 'Unassigned'}</strong>{complaint.assignedTo?.email && <span> · {complaint.assignedTo.email}</span>}</p>
-      {loading ? <p role="status">Loading eligible staff…</p> : error && !eligibleStaff.length ? <p role="alert" className="login-error">{error}</p> : (
+      {currentAssigneeId && !showReassign ? (
+        <div className="form-actions">
+          {success && <p role="status" className="success-message">{success}</p>}
+          <button type="button" className="resolution-secondary-button" onClick={() => setShowReassign(true)}>
+            Reassign complaint
+          </button>
+        </div>
+      ) : loading ? <p role="status">Loading eligible staff…</p> : error && !eligibleStaff.length ? <p role="alert" className="login-error">{error}</p> : (
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label htmlFor="complaint-assignee">Eligible staff</label>

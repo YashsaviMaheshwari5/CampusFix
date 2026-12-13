@@ -54,6 +54,7 @@ router.get('/admin/reports/analytics.pdf', requireAuth, allowRoles('admin'), asy
 router.get('/admin/workload', requireAuth, allowRoles('admin'), asyncRoute(operationalDashboard.adminWorkload));
 router.get('/staff/dashboard/operations', requireAuth, allowRoles('staff'), asyncRoute(operationalDashboard.staffOperations));
 router.post('/admin/complaints/:id/interventions', requireAuth, allowRoles('admin'), asyncRoute(complaintResolutions.intervene));
+router.post('/admin/complaints/:id/resolve', requireAuth, allowRoles('admin'), asyncRoute(complaintResolutions.adminResolve));
 router.get('/admin/complaints/:id/eligible-staff', requireAuth, allowRoles('admin'), asyncRoute(complaintAssignments.eligibleStaff));
 router.patch('/admin/complaints/:id/assignment', requireAuth, allowRoles('admin'), asyncRoute(complaintAssignments.assign));
 router.get('/complaints', requireAuth, asyncRoute(complaints.list));

@@ -2,7 +2,7 @@ import path from 'node:path';
 import Complaint from '../models/Complaint.js';
 import { AppError } from '../utils/AppError.js';
 import { publishComplaintEvent } from '../services/notificationService.js';
-import { createAdminIntervention, respondToComplaintResolution, submitComplaintResolution } from '../services/complaintResolution.js';
+import { adminResolveComplaint, createAdminIntervention, respondToComplaintResolution, submitComplaintResolution } from '../services/complaintResolution.js';
 import { validateResolutionResponseBody, validateResolutionSubmissionBody } from '../utils/resolutionRequestRules.js';
 import { validateInterventionBody } from '../utils/interventionRequestRules.js';
 import { canViewComplaint } from '../utils/complaintRules.js';
@@ -117,4 +117,13 @@ export async function intervene(req, res) {
   const result = safeComplaint(complaint);
   await publishComplaintEvent({ event: 'intervention', eventKey: `intervention:${result._id}:${result.interventionHistory?.at(-1)?._id}`, complaint: result, actorId: req.user._id });
   res.json({ success: true, data: { complaint: result } });
+}
+
+export async function adminResolve(req, res) {
+  if (req.user?.role !== 'admin') throw new AppError('Only administrators can resolve complaints via this endpoint.', 403, 'FORBIDDEN');
+  const { summary } = validateResolutionSubmissionBody(req.body);
+  const complaint = await adminResolveComplaint({ complaintId: req.params.id, adminId: req.user._id, summary });
+  const result = safeComplaint(complaint);
+  await publishComplaintEvent({ event: 'resolution_submitted', eventKey: `resolution:${result._id}:${result.resolutionHistory?.at(-1)?._id}`, complaint: result, actorId: req.user._id });
+  res.status(200).json({ success: true, data: { complaint: result } });
 }

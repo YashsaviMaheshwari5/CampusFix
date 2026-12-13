@@ -144,7 +144,7 @@ function ComplaintDetails({ complaint, user, onUpdated, onBack }) {
 
           </div>
 
-          {user?.role === "admin" && <ComplaintAssignmentPanel key={`assign:${details._id}`} complaint={details} onUpdated={updateComplaint} onReload={reloadComplaint} />}
+          {user?.role === "admin" && !["Resolved", "Closed", "Rejected"].includes(details.status) && <ComplaintAssignmentPanel key={`assign:${details._id}`} complaint={details} onUpdated={updateComplaint} onReload={reloadComplaint} />}
           {(user?.role === "admin" || user?.role === "staff") && <div className="details-card assignment-history-card">
             <h2>Assignment history</h2>
             {(details.assignmentHistory || []).length ? <ol className="assignment-history-list">{details.assignmentHistory.map((entry, index) => <li key={`${entry.assignedAt || index}-${index}`}>

@@ -17,6 +17,7 @@ export const complaintService = {
     method: 'POST', body: { resolutionId, decision, ...(reworkNote === undefined ? {} : { reworkNote }) },
   }),
   intervene: (id, { action, reason }) => apiRequest(`/admin/complaints/${id}/interventions`, { method: 'POST', body: { action, reason } }),
+  adminResolve: (id, { summary }) => apiRequest(`/admin/complaints/${id}/resolve`, { method: 'POST', body: { summary } }),
   downloadResolutionEvidence: (complaintId, resolutionId, evidenceId) => apiDownload(
     `/complaints/${complaintId}/resolutions/${resolutionId}/evidence/${evidenceId}`,
   ),

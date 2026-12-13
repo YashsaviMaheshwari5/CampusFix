@@ -16,7 +16,7 @@ export const complaintStatuses = ['Submitted', 'Acknowledged', 'In Progress', 'R
 // Each transition is tagged with the workflow that owns it. Specialized
 // lifecycle transitions must not be reachable through the ordinary status API.
 const transitionActions = {
-  Submitted: { Acknowledged: 'status', Rejected: 'status' },
+  Submitted: { Acknowledged: 'status', 'In Progress': 'status', Rejected: 'status' },
   Acknowledged: { 'In Progress': 'status', Rejected: 'status' },
   'In Progress': { Resolved: 'resolution-submission', Rejected: 'status' },
   Resolved: { Closed: 'student-resolution-response', Reopened: 'student-resolution-response' },

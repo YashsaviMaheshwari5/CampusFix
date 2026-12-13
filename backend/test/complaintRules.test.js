@@ -21,6 +21,7 @@ test('accepts the lifecycle statuses and rejects unsupported values', () => {
 test('defines the full lifecycle transition graph and action owner for each transition', () => {
   const expected = [
     ['Submitted', 'Acknowledged', 'status'],
+    ['Submitted', 'In Progress', 'status'],
     ['Submitted', 'Rejected', 'status'],
     ['Acknowledged', 'In Progress', 'status'],
     ['Acknowledged', 'Rejected', 'status'],

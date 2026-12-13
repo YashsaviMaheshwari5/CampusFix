@@ -2,7 +2,7 @@
 // useState controlled form fields ko manage karta hai; onSubmit event API request start karta hai.
 // async/await Promise ka result wait karta hai; try/catch/finally success, error aur loading handle karte hain.
 import { useState } from 'react';
-import { updateStatusAndRefresh } from '../services/complaintService.js';
+import { complaintService, updateStatusAndRefresh } from '../services/complaintService.js';
 import { canManageComplaints, getAllowedStatusTransitions } from '../utils/complaintStatus.js';
 
 function statusErrorMessage(error) {
@@ -15,7 +15,11 @@ function statusErrorMessage(error) {
 
 export default function StatusUpdatePanel({ role, complaint, onUpdated }) {
   const allowedStatuses = getAllowedStatusTransitions(complaint.status, role);
-  const [nextStatus, setNextStatus] = useState(allowedStatuses[0] || '');
+  const canResolveFromPanel = complaint.status === 'In Progress' && (role === 'staff' || role === 'admin');
+  const statusChoices = canResolveFromPanel
+    ? ['Resolved', ...allowedStatuses]
+    : allowedStatuses;
+  const [nextStatus, setNextStatus] = useState(statusChoices[0] || '');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState('');
@@ -23,18 +27,44 @@ export default function StatusUpdatePanel({ role, complaint, onUpdated }) {
 
   if (!canManageComplaints(role)) return null;
 
+  const isResolving = canResolveFromPanel && nextStatus === 'Resolved';
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (saving || !nextStatus || !allowedStatuses.includes(nextStatus)) return;
+    if (saving || !nextStatus || !statusChoices.includes(nextStatus)) return;
+    if (isResolving && !note.trim()) {
+      setError('Enter a resolution summary to mark this complaint as Resolved.');
+      return;
+    }
 
     setSaving(true);
     setError('');
     setSuccess('');
     try {
-      const result = await updateStatusAndRefresh(complaint._id, { status: nextStatus, note: note.trim() });
+      let result;
+      if (isResolving) {
+        const { complaint: savedComplaint } = role === 'admin'
+          ? await complaintService.adminResolve(complaint._id, { summary: note.trim() })
+          : await complaintService.submitResolution(complaint._id, {
+              summary: note.trim(),
+              evidence: [],
+            });
+        try {
+          const { complaint: refreshed } = await complaintService.get(complaint._id);
+          result = { complaint: refreshed, refreshed: true, refreshError: null };
+        } catch (refreshError) {
+          result = { complaint: savedComplaint, refreshed: false, refreshError };
+        }
+      } else {
+        result = await updateStatusAndRefresh(complaint._id, { status: nextStatus, note: note.trim() });
+      }
       onUpdated(result.complaint);
       if (result.refreshed) {
-        setSuccess('Complaint status and history updated. The submitter will see a notification if notifications are enabled.');
+        setSuccess(
+          isResolving
+            ? 'Complaint moved to Resolved and awaiting student confirmation.'
+            : 'Complaint status and history updated. The submitter will see a notification if notifications are enabled.'
+        );
       } else {
         setError(`Status was saved, but refreshed complaint details could not be loaded. ${statusErrorMessage(result.refreshError)}`);
       }
@@ -50,19 +80,30 @@ export default function StatusUpdatePanel({ role, complaint, onUpdated }) {
     <section className="details-card status-update-card" aria-labelledby="status-update-heading">
       <h2 id="status-update-heading">Update complaint status</h2>
       <p>Current status: <strong>{complaint.status}</strong></p>
-      {allowedStatuses.length === 0 ? (
+      {statusChoices.length === 0 ? (
         <p>No ordinary status update is available for this state. Resolution decisions and administrator interventions use dedicated workflows.</p>
       ) : (
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label htmlFor="complaint-next-status">New status</label>
-            <select id="complaint-next-status" value={nextStatus} onChange={(event) => setNextStatus(event.target.value)} disabled={saving} required>
-              {allowedStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+            <select id="complaint-next-status" value={nextStatus} onChange={(event) => { setNextStatus(event.target.value); setError(''); }} disabled={saving} required>
+              {statusChoices.map((status) => <option key={status} value={status}>{status}</option>)}
             </select>
           </div>
           <div className="form-group">
-            <label htmlFor="complaint-status-note">Update note (optional)</label>
-            <textarea id="complaint-status-note" value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={3} disabled={saving} />
+            <label htmlFor="complaint-status-note">
+              {isResolving ? 'Resolution summary (required)' : 'Update note (optional)'}
+            </label>
+            <textarea
+              id="complaint-status-note"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              maxLength={isResolving ? 3000 : 500}
+              rows={3}
+              placeholder={isResolving ? 'Describe how the issue was resolved...' : undefined}
+              required={isResolving}
+              disabled={saving}
+            />
           </div>
           {error && <p role="alert" className="login-error">{error}</p>}
           {success && <p role="status" className="success-message">{success}</p>}

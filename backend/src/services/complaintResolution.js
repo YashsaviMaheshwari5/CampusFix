@@ -139,3 +139,38 @@ export async function respondToComplaintResolution({ complaintId, studentId, res
   if (!updated) throw new AppError('The resolution changed before your response was saved. Reload and try again.', 409, 'STALE_RESOLUTION_RESPONSE');
   return updated;
 }
+
+export async function adminResolveComplaint({ complaintId, adminId, summary, now = new Date() }) {
+  validateResolutionIds({ complaintId, userId: adminId });
+  const complaint = await Complaint.findById(complaintId).select('_id status __v');
+  if (!complaint) throw new AppError('Complaint was not found.', 404, 'NOT_FOUND');
+  if (!['Submitted', 'Acknowledged', 'In Progress', 'Reopened'].includes(complaint.status)) {
+    throw new AppError('Only active complaints can be marked as Resolved.', 409, 'INVALID_RESOLUTION_STATE');
+  }
+
+  const cycle = {
+    _id: new mongoose.Types.ObjectId(),
+    summary,
+    submittedBy: adminId,
+    submittedAt: now,
+    evidence: [],
+    decision: 'pending',
+    respondedBy: null,
+    respondedAt: null,
+    reworkNote: '',
+  };
+  const updated = await Complaint.findOneAndUpdate(
+    { _id: complaint._id, status: complaint.status, ...versionMatch(complaint) },
+    {
+      $set: { status: 'Resolved' },
+      $push: {
+        resolutionHistory: cycle,
+        statusHistory: { status: 'Resolved', changedBy: adminId, note: summary, changedAt: now },
+      },
+      $inc: { __v: 1 },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!updated) throw new AppError('The complaint changed before it could be marked as Resolved. Reload and try again.', 409, 'STALE_RESOLUTION');
+  return updated;
+}
