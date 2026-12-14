@@ -100,10 +100,12 @@ describe('Complaints Page', () => {
 
     render(<Complaints complaints={[]} onSelectComplaint={jest.fn()} />);
 
-    act(() => {
+    await act(async () => {
       jest.runAllTimers();
+      await Promise.resolve();
     });
     await waitFor(() => expect(complaintService.list).toHaveBeenCalledTimes(1));
+    await screen.findByText('Streetlight out near gate');
 
     fireEvent.change(screen.getByPlaceholderText('Enter title or ID'), {
       target: { value: 'Streetlight' },
@@ -111,6 +113,7 @@ describe('Complaints Page', () => {
 
     await act(async () => {
       jest.advanceTimersByTime(250);
+      await Promise.resolve();
     });
 
     await waitFor(() => {
@@ -118,6 +121,7 @@ describe('Complaints Page', () => {
         expect.objectContaining({ search: 'Streetlight', status: '', page: 1, limit: 10, sort: 'priority' }),
         expect.any(Object)
       );
+      expect(screen.queryByText('Loading complaints…')).not.toBeInTheDocument();
     });
   });
 
