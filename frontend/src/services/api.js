@@ -6,7 +6,16 @@ export function defaultApiBaseUrl(location = globalThis.window?.location) {
   return 'http://localhost:4000/api';
 }
 
-export const API_BASE_URL = import.meta.env?.VITE_API_URL || defaultApiBaseUrl();
+export function resolveApiBaseUrl({ configuredUrl, production, location } = {}) {
+  if (configuredUrl) return configuredUrl;
+  if (production) return '/api';
+  return defaultApiBaseUrl(location);
+}
+
+export const API_BASE_URL = resolveApiBaseUrl({
+  configuredUrl: import.meta.env?.VITE_API_URL,
+  production: import.meta.env?.PROD,
+});
 
 export class ApiError extends Error {
   constructor(message, status, code) { super(message); this.name = 'ApiError'; this.status = status; this.code = code; }
